@@ -6,8 +6,16 @@ inside each method → per-test failures, not one collection error):
   - backend.src.anchoring.writer.head_to_payload (anchor_head result → AnchorPayload)
 
 Locked persistence contract (mirrors WebhookDelivery, all Text/Integer columns):
-  EXACTLY 9 columns — id, workspace_id, final_hash, entry_count, anchored_at,
-  tx_id, network, anchor_label, status. No FK to grants/applications, no PII.
+  EXACTLY 10 columns — id, workspace_id, final_hash, entry_count, anchored_at,
+  anchor_day, tx_id, network, anchor_label, status. No FK to grants/
+  applications, no PII.
+
+The closed set is deliberately brittle: any column added to the table fails
+this test until someone states why the addition is PII-free. anchor_day was
+added for the one-anchor-per-UTC-day unique index and carries STRICTLY LESS
+information than the anchored_at it is derived from — it is that column's first
+ten characters, a calendar date with the time of day discarded. It reveals
+nothing anchored_at did not already reveal.
 """
 
 from __future__ import annotations
@@ -22,6 +30,9 @@ _EXPECTED_COLUMNS = {
     "final_hash",
     "entry_count",
     "anchored_at",
+    # The UTC day of anchored_at (its first 10 chars) — the unique-index key.
+    # Strictly less information than the column it is derived from.
+    "anchor_day",
     "tx_id",
     "network",
     "anchor_label",

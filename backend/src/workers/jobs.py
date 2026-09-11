@@ -191,6 +191,8 @@ def _anchor_audit_chain_sync(workspace_id: Optional[str]) -> dict:
     import uuid
     from datetime import datetime, timezone
 
+    from sqlalchemy.exc import IntegrityError
+
     from ..anchoring import writer
     from ..anchoring.config import CardanoConfig
     from ..api.routers.audit_compliance import anchor_head, public_route_head
@@ -358,21 +360,35 @@ def _anchor_audit_chain_sync(workspace_id: Optional[str]) -> dict:
     record_id = uuid.uuid4().hex
 
     # Write the 'submitted' row BEFORE submit so a crash mid-submit is recoverable.
-    with maker() as session:
-        session.add(
-            AnchorRecord(
-                id=record_id,
-                workspace_id=workspace_id,
-                final_hash=payload.h,
-                entry_count=payload.s,
-                anchored_at=now.isoformat(),
-                tx_id=None,
-                network=config.network,
-                anchor_label=config.anchor_label,
-                status="submitted",
+    # This insert is also the REAL idempotency boundary: the pre-check above is
+    # a cheap early exit, but two runs whose reads interleave both pass it. The
+    # unique index on (workspace_id, anchor_day) is what actually decides, and
+    # losing that race is the same answer the pre-check gives — already anchored
+    # today — not an error. Nothing has been submitted at this point, so the
+    # loser simply stops.
+    try:
+        with maker() as session:
+            session.add(
+                AnchorRecord(
+                    id=record_id,
+                    workspace_id=workspace_id,
+                    final_hash=payload.h,
+                    entry_count=payload.s,
+                    anchored_at=now.isoformat(),
+                    anchor_day=day,
+                    tx_id=None,
+                    network=config.network,
+                    anchor_label=config.anchor_label,
+                    status="submitted",
+                )
             )
+            session.commit()
+    except IntegrityError:
+        logger.info(
+            "anchor_audit_chain: lost the same-day race for %s — skipping",
+            workspace_id,
         )
-        session.commit()
+        return {"status": "skipped_already_anchored_today"}
 
     try:
         tx_id = writer.submit_anchor(chain, config, payload)

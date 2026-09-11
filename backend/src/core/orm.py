@@ -17,6 +17,7 @@ from sqlalchemy import (
     MetaData,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase
 
@@ -434,11 +435,13 @@ class WebhookSubscription(Base):
 class AnchorRecord(Base):
     """Bookkeeping for one on-chain anchor of a workspace's audit-export head.
 
-    PII-PREVENTION INVARIANT: exactly these 9 columns, no foreign keys to
+    PII-PREVENTION INVARIANT: exactly these 10 columns, no foreign keys to
     grants/applications, no free-text. It carries only the same {h, s, t} the
     chain payload carries (final_hash/entry_count/anchored_at) plus the chain
-    bookkeeping needed to make the daily job idempotent (tx_id, network,
-    anchor_label, status). ``workspace_id`` is an opaque uuid, not PII.
+    bookkeeping needed to make the daily job idempotent (anchor_day, tx_id,
+    network, anchor_label, status). ``workspace_id`` is an opaque uuid, not PII;
+    ``anchor_day`` is anchored_at's calendar date with the time discarded, so it
+    reveals strictly less than the column it is derived from.
     """
 
     __tablename__ = "anchor_records"
@@ -448,6 +451,10 @@ class AnchorRecord(Base):
     final_hash = Column(Text, nullable=False)
     entry_count = Column(Integer, nullable=False)
     anchored_at = Column(Text, nullable=False)
+    # The UTC day of anchored_at, stored rather than derived: it is the key of
+    # the one-anchor-per-day unique index, and no portable dialect will build a
+    # unique constraint over a string-prefix expression.
+    anchor_day = Column(Text)
     tx_id = Column(Text)
     network = Column(Text, nullable=False)
     anchor_label = Column(Integer, nullable=False)
@@ -456,4 +463,17 @@ class AnchorRecord(Base):
     __table_args__ = (
         Index("idx_anchor_records_workspace_id", "workspace_id"),
         Index("idx_anchor_records_status", "workspace_id", "status"),
+        # One anchor per (workspace, UTC day), enforced by the database so an
+        # interleaved read-then-write cannot produce two paid transactions for
+        # the same day. PARTIAL, matching the application guard's predicate
+        # exactly: a 'failed' attempt must not hold the slot, or one transient
+        # network blip would cost the rest of the day.
+        Index(
+            "uq_anchor_records_workspace_day",
+            "workspace_id",
+            "anchor_day",
+            unique=True,
+            sqlite_where=text("status IN ('submitted', 'confirmed')"),
+            postgresql_where=text("status IN ('submitted', 'confirmed')"),
+        ),
     )
