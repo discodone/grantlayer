@@ -1,5 +1,5 @@
 {
-  "snapshot_taken_at": "2026-07-22T08:25:50Z",
+  "snapshot_taken_at": "2026-09-11T08:31:15Z",
   "metadata_label": 923350,
   "network": "mainnet",
   "anchors": [
@@ -38,6 +38,15 @@
       "network": "mainnet",
       "final_hash": "5d9bf57e7bde0ac3003ae0d956ae8314c2a4363b75f8493ad445eaca537d1a64",
       "entry_count": 29
+    },
+    {
+      "epoch": 5,
+      "tx": "a8b6e2af5125a94f22e680da07ae687aab3404c02f4494bb7f2694ef8dfa1dad",
+      "block": 13730391,
+      "block_time": "2026-07-27T04:49:55Z",
+      "network": "mainnet",
+      "final_hash": "365e744c535c124638a0060a5bca071a6d9a4a5852328b5c63e6bedb5c9e972d",
+      "entry_count": 1338
     }
   ]
 }
