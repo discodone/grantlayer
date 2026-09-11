@@ -37,6 +37,17 @@ class AnchorFeeExceeded(Exception):
     """Gate C: the built transaction's fee exceeds the configured ceiling."""
 
 
+class AnchorFoldParityMismatch(Exception):
+    """The anchor fold and the public-export fold disagree on the head.
+
+    Raised by ``assert_fold_parity`` BEFORE any chain machinery. An anchored
+    head that the public export does not reproduce witnesses nothing an auditor
+    can independently check, so this is a hard refusal, never a warning. The
+    message carries only self-composed values (two hex digests and two counts),
+    matching the AnchorSubmitError redaction conventions.
+    """
+
+
 class AnchorChainTooShort(Exception):
     """The audit chain has fewer events than the configured minimum.
 
@@ -61,6 +72,29 @@ def assert_chain_anchorable(head: dict[str, Any], config: CardanoConfig) -> None
         raise AnchorChainTooShort(
             f"audit chain has {count} event(s), below the configured minimum of "
             f"{minimum} — refusing to anchor an empty or truncated chain"
+        )
+
+
+def assert_fold_parity(head: dict[str, Any], public_head: dict[str, Any]) -> None:
+    """Refuse, fail-closed, to anchor a head the public export cannot reproduce.
+
+    The second choke point of the same family as ``assert_chain_anchorable``,
+    and called immediately after it: both run on the ``anchor_head`` result
+    before the chain context, the reachability probe, the balance guard and the
+    transaction build ever exist. The anchor's whole value is that an outside
+    party recomputing from the public export lands on the same digest; if the
+    two folds have drifted, the head is unverifiable by construction and must
+    not be paid for. Not a silent skip — the raised error names both heads so
+    the operator can see exactly which values disagreed.
+    """
+    if head["final_hash"] != public_head["final_hash"] or int(
+        head["entry_count"]
+    ) != int(public_head["entry_count"]):
+        raise AnchorFoldParityMismatch(
+            "anchor fold does not match the public export fold — refusing to "
+            "anchor a head no auditor could reproduce "
+            f"(anchor h={head['final_hash']} s={head['entry_count']}, "
+            f"public h={public_head['final_hash']} s={public_head['entry_count']})"
         )
 
 

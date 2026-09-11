@@ -193,7 +193,7 @@ def _anchor_audit_chain_sync(workspace_id: Optional[str]) -> dict:
 
     from ..anchoring import writer
     from ..anchoring.config import CardanoConfig
-    from ..api.routers.audit_compliance import anchor_head
+    from ..api.routers.audit_compliance import anchor_head, public_route_head
     from ..core.db import get_session_maker
     from ..core.orm import AnchorRecord
 
@@ -304,6 +304,26 @@ def _anchor_audit_chain_sync(workspace_id: Optional[str]) -> dict:
     except writer.AnchorChainTooShort as exc:
         logger.error("anchor_audit_chain: %s — refusing", exc)
         return {"status": "refused_chain_below_minimum", "error": str(exc)}
+
+    # Fold-parity choke point — refuse a head the public export does not
+    # reproduce, BEFORE any transaction machinery. The parity invariant is
+    # pinned against the SOURCE by the test suite; this pins it against the
+    # DATA that is actually about to be witnessed on-chain, on every run.
+    # Unable to read the public route is itself a refusal: parity unproven ⇒
+    # no anchor (same fail-closed posture as the balance guard).
+    with maker() as session:
+        try:
+            public_head = public_route_head(session, workspace_id)
+        except Exception as exc:
+            logger.error(
+                "anchor_audit_chain: fold parity unverifiable — refusing: %s", exc
+            )
+            return {"status": "refused_fold_parity_unavailable", "error": str(exc)}
+    try:
+        writer.assert_fold_parity(head, public_head)
+    except writer.AnchorFoldParityMismatch as exc:
+        logger.error("anchor_audit_chain: %s — refusing", exc)
+        return {"status": "refused_fold_parity_mismatch", "error": str(exc)}
 
     chain = writer.build_chain_context(config)
 

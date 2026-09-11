@@ -147,6 +147,13 @@ class TestAnchorJobGate(unittest.TestCase):
             es.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
                 return_value=dict(_HEAD)))
+            # Parity with the public route is the PRECONDITION this module
+            # assumes, not what it proves (see
+            # test_anchor_fold_parity_preflight.py). Stub it to agree with the
+            # stubbed head so the downstream gate under test is what fires.
+            es.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
+                return_value=dict(_HEAD)))
             es.enter_context(mock.patch(
                 "backend.src.core.db.get_session_maker", return_value=maker))
 
@@ -194,6 +201,13 @@ class TestAnchorJobGate(unittest.TestCase):
             es.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
                 return_value=dict(_HEAD)))
+            # Parity with the public route is the PRECONDITION this module
+            # assumes, not what it proves (see
+            # test_anchor_fold_parity_preflight.py). Stub it to agree with the
+            # stubbed head so the downstream gate under test is what fires.
+            es.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
+                return_value=dict(_HEAD)))
             es.enter_context(mock.patch(
                 "backend.src.core.db.get_session_maker", return_value=maker))
 
@@ -231,6 +245,13 @@ class TestAnchorJobGate(unittest.TestCase):
                 mock.MagicMock(side_effect=_submit)))
             es.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
+                return_value=dict(_HEAD)))
+            # Parity with the public route is the PRECONDITION this module
+            # assumes, not what it proves (see
+            # test_anchor_fold_parity_preflight.py). Stub it to agree with the
+            # stubbed head so the downstream gate under test is what fires.
+            es.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
                 return_value=dict(_HEAD)))
             es.enter_context(mock.patch(
                 "backend.src.core.db.get_session_maker", return_value=maker))

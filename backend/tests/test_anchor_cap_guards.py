@@ -215,6 +215,13 @@ class TestGateAWalletCeiling(unittest.TestCase):
             es.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
                 return_value=dict(_HEAD)))
+            # Parity with the public route is the PRECONDITION this module
+            # assumes, not what it proves (see
+            # test_anchor_fold_parity_preflight.py). Stub it to agree with the
+            # stubbed head so the downstream gate under test is what fires.
+            es.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
+                return_value=dict(_HEAD)))
             es.enter_context(mock.patch(
                 "backend.src.core.db.get_session_maker", return_value=maker))
             result = asyncio.run(anchor_audit_chain({}))
@@ -246,6 +253,13 @@ class TestGateAWalletCeiling(unittest.TestCase):
                 "backend.src.anchoring.writer.submit_anchor", submit))
             es.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
+                return_value=dict(_HEAD)))
+            # Parity with the public route is the PRECONDITION this module
+            # assumes, not what it proves (see
+            # test_anchor_fold_parity_preflight.py). Stub it to agree with the
+            # stubbed head so the downstream gate under test is what fires.
+            es.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
                 return_value=dict(_HEAD)))
             es.enter_context(mock.patch(
                 "backend.src.core.db.get_session_maker", return_value=maker))
@@ -413,6 +427,13 @@ class TestRedaction(unittest.TestCase):
             es.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
                 return_value=dict(_HEAD)))
+            # Parity with the public route is the PRECONDITION this module
+            # assumes, not what it proves (see
+            # test_anchor_fold_parity_preflight.py). Stub it to agree with the
+            # stubbed head so the downstream gate under test is what fires.
+            es.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
+                return_value=dict(_HEAD)))
             es.enter_context(mock.patch(
                 "backend.src.core.db.get_session_maker", return_value=maker))
             result = asyncio.run(anchor_audit_chain({}))
@@ -499,6 +520,13 @@ class TestHappyPath(unittest.TestCase):
                 "backend.src.anchoring.writer.submit_anchor", return_value="tx_daily"))
             stack.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
+                return_value=dict(_HEAD)))
+            # Parity with the public route is the PRECONDITION this module
+            # assumes, not what it proves (see
+            # test_anchor_fold_parity_preflight.py). Stub it to agree with the
+            # stubbed head so the downstream gate under test is what fires.
+            stack.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
                 return_value=dict(_HEAD)))
             stack.enter_context(mock.patch(
                 "backend.src.core.db.get_session_maker", return_value=maker))

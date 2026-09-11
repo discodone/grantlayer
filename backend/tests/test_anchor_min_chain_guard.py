@@ -123,6 +123,14 @@ def _run_job(cfg, head, maker):
             es.enter_context(mock.patch(
                 "backend.src.api.routers.audit_compliance.anchor_head",
                 return_value=dict(head)))
+        # Parity with the public route is the PRECONDITION this module assumes,
+        # not what it proves (see test_anchor_fold_parity_preflight.py). Stub it
+        # to agree with the stubbed head so the gate under test is what fires;
+        # on the anchor_head-raises path the job aborts before parity is read.
+        if not isinstance(head, Exception):
+            es.enter_context(mock.patch(
+                "backend.src.api.routers.audit_compliance.public_route_head",
+                return_value=dict(head)))
         es.enter_context(mock.patch(
             "backend.src.core.db.get_session_maker", return_value=maker))
         result = asyncio.run(anchor_audit_chain({}))

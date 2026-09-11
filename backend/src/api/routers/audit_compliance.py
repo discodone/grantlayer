@@ -10,7 +10,7 @@ from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import nullslast, select
+from sqlalchemy import nullslast, select, text
 
 from ...audit.audit_log import (
     _row_to_audit_event,
@@ -381,3 +381,34 @@ def _build_anchor_export(session: Any, workspace_id: str) -> str:
 def anchor_head(session: Any, workspace_id: str) -> dict[str, Any]:
     """Return {"final_hash", "entry_count"} for a workspace's full audit chain."""
     return recompute_head_from_records(_load_workspace_entries(session, workspace_id))
+
+
+def _load_workspace_entries_public_route(session: Any, workspace_id: str) -> list[dict]:
+    """Load the same chain ``_load_workspace_entries`` loads, INDEPENDENTLY.
+
+    ``SELECT *`` — not a hand-listed column set — normalized through the same
+    ``_row_to_audit_event``/``to_dict`` path the public export uses, in the same
+    seq-ASC total order. The independence is the entire point: if the anchor
+    loader ever stops carrying a column the table actually has, this route still
+    carries it and the two folds diverge, which is exactly the signal the
+    pre-flight gate needs.
+
+    ``(seq IS NULL)`` sorts NULLs last portably (SQLite sorts NULL first in ASC,
+    PostgreSQL last), matching the anchor loader's explicit NULLS LAST; ``id``
+    ASC is the final stable tiebreak.
+    """
+    rows = session.execute(
+        text(
+            "SELECT * FROM audit_events WHERE workspace_id = :ws "
+            "ORDER BY (seq IS NULL), seq ASC, id ASC"
+        ),
+        {"ws": workspace_id},
+    ).fetchall()
+    return [_row_to_audit_event(dict(row._mapping)).to_dict() for row in rows]
+
+
+def public_route_head(session: Any, workspace_id: str) -> dict[str, Any]:
+    """The parity counterpart to ``anchor_head`` — same chain, other route."""
+    return recompute_head_from_records(
+        _load_workspace_entries_public_route(session, workspace_id)
+    )
