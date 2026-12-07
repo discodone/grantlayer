@@ -1,9 +1,15 @@
+# Direct test/lint tools, exact pins (versions as on the production host,
+# where the pre-push gate runs). The full transitive set CI installs is
+# backend/requirements-dev.lock; update both together.
 pytest==9.1.0
-pytest-xdist>=3.0.0
-pytest-asyncio>=0.23.0
-pytest-cov>=4.0.0
-httpx>=0.27.0
+pytest-xdist==3.8.0
+pytest-asyncio==1.4.0
+pytest-cov==7.1.0
+pytest-timeout==2.4.0
+httpx==0.28.1
 # Used by config-validation tests (e.g. test_gl312 loads a compose/OTEL yaml).
 # Declared here so every CI job gets it deterministically instead of relying on
 # an ad-hoc `pip install pyyaml` in one job's step.
 PyYAML==6.0.2
+ruff==0.15.17
+mypy==2.1.0

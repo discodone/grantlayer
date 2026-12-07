@@ -21,12 +21,12 @@ class TestCoverageBaseline:
         assert mod is not None
 
     def test_requirements_dev_declares_pytest_cov(self):
-        """backend/requirements-dev.txt must pin pytest-cov>=4.0.0."""
+        """backend/requirements-dev.txt must require pytest-cov 4.0.0 or newer (range or exact pin)."""
         req_file = pathlib.Path("backend/requirements-dev.txt")
         assert req_file.exists(), "backend/requirements-dev.txt not found"
         content = req_file.read_text()
         assert "pytest-cov" in content, "pytest-cov missing from requirements-dev.txt"
-        match = re.search(r"pytest-cov>=(\d+)", content)
+        match = re.search(r"pytest-cov(?:>=|==)(\d+)", content)
         assert match, "pytest-cov version specifier not found"
         major = int(match.group(1))
         assert major >= 4, f"pytest-cov must be >=4.0.0, found {match.group(0)}"
