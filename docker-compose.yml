@@ -164,12 +164,16 @@ services:
   # Always starts with docker compose up.
   # To use SQLite instead, set GRANTLAYER_DATABASE_URL="" in your .env.
   db:
-    # Pinned by digest to the exact image the live container already runs
-    # (postgres:16-alpine as resolved on 2026-07-25). A floating tag let the
-    # live container drift onto an orphaned image once the tag moved upstream;
-    # the digest removes that surprise-bump surface. Bump deliberately in a
-    # maintenance window (fresh dump first), never via an ambient tag move.
-    image: postgres@sha256:e013e867e712fec275706a6c51c966f0bb0c93cfa8f51000f85a15f9865a28cb
+    # Pinned by tag AND digest: the tag documents the exact minor, the digest
+    # is what Docker actually pulls. A floating tag once let the live container
+    # drift onto an orphaned image when the tag moved upstream; the digest
+    # removes that surprise-bump surface. Bump deliberately in a maintenance
+    # window (fresh dump + restore-verify first), never via an ambient tag move.
+    # Stay on Alpine (musl): switching to the Debian image changes libc
+    # collation and would require a REINDEX of text indexes.
+    # Previous pin (PostgreSQL 16.14, rollback target):
+    #   postgres@sha256:e013e867e712fec275706a6c51c966f0bb0c93cfa8f51000f85a15f9865a28cb
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     container_name: grantlayer-postgres
     labels:
       # Belt-and-braces: watchtower is MONITOR_ONLY today (notify, cannot
