@@ -3,7 +3,7 @@
 Verifies:
 - __main__.py starts uvicorn (not legacy server.py)
 - Root Dockerfile CMD uses uvicorn, not python3 -m backend
-- Root Dockerfile installs requirements.txt (full deps, not just cryptography)
+- Both Dockerfiles install the pinned runtime lock (requirements.lock, --no-deps)
 - README "Running locally without Docker" references FastAPI/uvicorn
 - /auth/token is reachable via FastAPI test client
 - POST /grants works end-to-end
@@ -87,9 +87,28 @@ class TestRootDockerfileUsesUvicorn(unittest.TestCase):
             self.assertNotIn('"-m", "backend"', line,
                              "Root Dockerfile CMD must not use python3 -m backend (legacy)")
 
-    def test_installs_requirements_txt(self):
-        self.assertIn("requirements.txt", self.src,
-                      "Root Dockerfile must install requirements.txt (full deps)")
+    def test_installs_pinned_runtime_lock(self):
+        # The image must get exactly the production versions: the pip install
+        # line installs requirements.lock without dependency resolution, and
+        # nothing installs the unpinned ranges from requirements.txt. Checked
+        # for both Dockerfiles, on the actual RUN ... pip install lines.
+        for name in ("Dockerfile", "backend/Dockerfile"):
+            with self.subTest(dockerfile=name):
+                pip_lines = [
+                    l for l in _read(name).splitlines()
+                    if l.strip().startswith("RUN") and "pip install" in l
+                ]
+                self.assertTrue(pip_lines, f"{name}: no RUN pip install line")
+                self.assertTrue(
+                    any(re.search(r"(^|\s)-r\s+requirements\.lock(\s|$)", l)
+                        and re.search(r"(^|\s)--no-deps(\s|$)", l)
+                        for l in pip_lines),
+                    f"{name}: must run pip install --no-deps -r requirements.lock",
+                )
+                self.assertFalse(
+                    any(re.search(r"-r\s+requirements\.txt", l) for l in pip_lines),
+                    f"{name}: must not install the unpinned requirements.txt",
+                )
 
     def test_does_not_install_only_cryptography(self):
         # Old Dockerfile only installed cryptography==43.0.0 — that was insufficient

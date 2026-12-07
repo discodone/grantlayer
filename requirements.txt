@@ -16,7 +16,12 @@ uvicorn>=0.27.0
 
 # Database migrations
 alembic>=1.13.0
-sqlalchemy>=2.0.0
+# Capped below 2.1: SQLAlchemy 2.1 makes psycopg (v3) the default driver for
+# postgresql:// URLs. This project runs on psycopg2 (above) and psycopg v3 is
+# not a dependency, so 2.1 fails with "No module named 'psycopg'". Lifting
+# the cap needs a deliberate driver decision (add psycopg, or name the driver
+# in the URLs as postgresql+psycopg2://), not just a version bump.
+sqlalchemy>=2.0.0,<2.1
 aiosqlite>=0.19.0
 PyJWT[crypto]>=2.8.0
 redis>=5.0.0
