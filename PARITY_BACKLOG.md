@@ -8,11 +8,47 @@
   `-m "not doc_guard"`, so doc-guard tests (repo/artifact validation, e.g.
   `test_gl310_dev_tooling`) run only in local `make test-all`. They are
   CI-ungated. Should be wired into a fast dedicated CI job or the pre-push hook.
-- **`ruff`/`mypy` are undeclared dev dependencies** — pulled in only via an
-  ad-hoc `pip install ruff mypy` in the SQLite Unit Tests job, declared in no
-  requirements file (same class as the `PyYAML` gap fixed 2026-07-15). Should be
-  moved into `backend/requirements-dev.txt` so every job/clone gets them
-  deterministically.
+- ~~**`ruff`/`mypy` are undeclared dev dependencies**~~ — closed 2026-12-07
+  (`7ffe2ad`): pinned in `backend/requirements-dev.txt` with their closure in
+  `backend/requirements-dev.lock`; CI installs only the locks.
+- **DB driver is implicit in bare `postgresql://` URLs** — the sync driver is
+  whatever SQLAlchemy defaults to for a bare URL. On 2.0 that is psycopg2; on
+  2.1 it is psycopg (v3), which is why `requirements.txt` caps
+  `sqlalchemy<2.1` (2026-12-07, `bb747a5`). Bare `postgresql://` /
+  `postgres://` appears in `backend/src` (`core/db.py`,
+  `core/structured_logging.py`, `migrations/runner.py`), ~25 test modules,
+  `scripts/` (`acceptance_postgres.sh`, `bootstrap_workspace.py`,
+  `run-postgres-tests.sh`, `ops/gl205_live_postgres_validation.py`), all three
+  compose files, `.env.example`, `deploy/k8s/secret.yaml`,
+  `.github/workflows/postgres-ci.yml`, `DEPLOYMENT.md`, `QUICKSTART.md` and
+  `docs/` (deployment, dependency manifest, migration readiness, backup
+  baseline, examples). Plan:
+  1. Name the driver everywhere: `postgresql+psycopg2://` for sync. The async
+     engine already gets `postgresql+asyncpg://` via the rewrite in
+     `core/db.py::_async_db_url()`; keep that, but make it accept only
+     explicit sync URLs as input. The production DSN in the ops env file
+     changes in the same step (operator action, not a repo change).
+  2. Guard test: fail on any bare `postgresql://` / `postgres://` in
+     `backend/src`, `scripts/`, compose files, workflows, `.env.example`,
+     `deploy/` and the deployment docs (allow-list for docs that explain the
+     difference). Runtime: reject a bare URL at config load with a clear
+     error, so a misconfigured DSN fails at boot, not at first query.
+  3. Only then upgrade SQLAlchemy to 2.1 as its own deliberate step: switch
+     sync to psycopg 3 (`postgresql+psycopg://`, add `psycopg[binary]` to
+     `requirements.txt` and production in the same change), install
+     `sqlalchemy[asyncio]` (2.1 no longer pulls `greenlet` by default and the
+     async engine needs it), drop psycopg2 once nothing uses it, regenerate
+     `requirements.lock` from production with
+     `scripts/regen_requirements_lock.py`, and lift the `<2.1` cap.
+- **CI does not run `pip check` after the `--no-deps` lock install** — with
+  `--no-deps` pip no longer validates the dependency graph, so an inconsistent
+  lock would install silently. Add a `pip check` step after the install in
+  `postgres-ci.yml` and `nightly.yml`. It will fail today on the known
+  production inconsistency (`prometheus-fastapi-instrumentator` 8.0.0 declares
+  `starlette>=1.0.0`, production runs 0.46.2, see the `requirements.lock`
+  header): resolve that first (pin the instrumentator to a release compatible
+  with starlette 0.46, in production and the lock), or make the step fail on
+  anything except that one documented line until it is resolved.
 - **Anchor writer accepts an empty chain (candidate guard)** — see the
   "Candidate guard" paragraph in the mainnet-anchoring section below.
 
