@@ -10,6 +10,9 @@ fresh single-process pytest, so the outcome does not depend on the scheduler.
   foreign, so every later test that presented a correct token got a 401.
 * Environment: several helpers export ``GRANTLAYER_JWT_SECRET`` and never remove
   it, which silently switches later tests from static-token auth to JWT auth.
+* Audit chain: events appended with fixed past timestamps fork the chain of the
+  database that all tests of a worker share, so a later "intact chain" check
+  correctly reported it as broken.
 """
 from __future__ import annotations
 
@@ -67,6 +70,16 @@ class TestLeakerDoesNotReachVictim(unittest.TestCase):
             "test_gl318_api_keys.py::TestApiKeyCrud::test_create_api_key_returns_raw_key",
             "test_gl228_fastapi_migration_phase1.py::TestGrantsCRUDDemoMode"
             "::test_create_grant_201",
+        )
+
+    def test_forked_audit_chain_does_not_leak(self):
+        self._assert_all_pass(
+            "test_gl400_order_anchor_export.py::TestOrderAnchorExportMode"
+            "::test_anchor_mode_matches_build_anchor_export_and_anchored_head",
+            "test_gl400_order_anchor_export.py::TestOrderAnchorExportMode"
+            "::test_default_order_unchanged_byte_identical",
+            "test_gl322_audit_compliance.py::TestAuditVerifyEndpoint"
+            "::test_intact_chain_reports_valid_true",
         )
 
 

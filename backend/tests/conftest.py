@@ -413,6 +413,24 @@ try:
         yield
         _restore_config_and_env(snapshot)
 
+    @pytest.fixture
+    def private_audit_db(tmp_path, _sqlite_reset_engine_cache):
+        # Opt-in private database for tests that append events with fixed past
+        # timestamps or assert that the WHOLE chain is intact. Appending picks the
+        # previous event by timestamp, verification walks by seq, so one
+        # back-dated event in the database shared by all tests of a worker breaks
+        # the chain for every later test. No-op on PostgreSQL, which is truncated
+        # after every test. _sqlite_reset_engine_cache restores the routing.
+        import backend.src.core.db as _db
+
+        if not _is_real_postgres(_db):
+            for attr in _SQLITE_ENGINE_CACHE_GLOBALS:
+                if hasattr(_db, attr):
+                    setattr(_db, attr, None)
+            _db.DB_PATH_OR_URL = _db.DB_PATH = str(tmp_path / "grantlayer.db")
+            _db.init_db()
+        yield
+
     @pytest.fixture(autouse=True)
     def _reset_leaked_runtime_mode():
         # app.py's lifespan fail-closes when config.RUNTIME_MODE is not
