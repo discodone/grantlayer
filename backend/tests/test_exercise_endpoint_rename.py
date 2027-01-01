@@ -91,7 +91,7 @@ class _Base(unittest.TestCase):
         r = self.client.post("/v1/grants", json={
             **self._TUPLE,
             "validFrom": "2026-01-01T00:00:00Z",
-            "validUntil": "2027-01-01T00:00:00Z",
+            "validUntil": "2099-12-31T23:59:59Z",
             "createdBy": "test-op",
             "reason": "exercise rename test grant",
         }, headers=self._auth())
