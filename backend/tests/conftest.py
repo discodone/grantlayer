@@ -372,6 +372,47 @@ try:
         for attr, value in _SQLITE_BASELINE.items():
             setattr(_db, attr, value)
 
+    # ── Config and environment isolation ─────────────────────────────────
+    # core.config caches the environment in module attributes at import, and about
+    # a third of the suite reloads it under a modified environment. Restoring only
+    # os.environ afterwards leaves those attributes foreign: a leaked JWT_ISSUER
+    # turns every later correct token into a 401, and a leaked
+    # GRANTLAYER_JWT_SECRET turns static-token auth into JWT auth. Which test is
+    # hit depends on the xdist schedule. Both are therefore put back together.
+    def _snapshot_config_and_env():
+        import backend.src.core.config as _cfg
+
+        attrs = {k: v for k, v in vars(_cfg).items() if k.isupper()}
+        env = {k: v for k, v in _os.environ.items() if k.startswith("GRANTLAYER_")}
+        return attrs, env
+
+    def _restore_config_and_env(snapshot) -> None:
+        import backend.src.core.config as _cfg
+
+        attrs, env = snapshot
+        for key in [k for k in vars(_cfg) if k.isupper() and k not in attrs]:
+            delattr(_cfg, key)
+        for key, value in attrs.items():
+            setattr(_cfg, key, value)
+        for key in [k for k in _os.environ if k.startswith("GRANTLAYER_")]:
+            if key not in env:
+                del _os.environ[key]
+        _os.environ.update(env)
+
+    @pytest.fixture(scope="module", autouse=True)
+    def _isolate_config_and_env_per_module():
+        # Covers what setUpModule / setUpClass leave behind. The per-test fixture
+        # must not undo that, because the remaining tests of the class need it.
+        snapshot = _snapshot_config_and_env()
+        yield
+        _restore_config_and_env(snapshot)
+
+    @pytest.fixture(autouse=True)
+    def _isolate_config_and_env_per_test(_isolate_config_and_env_per_module):
+        snapshot = _snapshot_config_and_env()
+        yield
+        _restore_config_and_env(snapshot)
+
     @pytest.fixture(autouse=True)
     def _reset_leaked_runtime_mode():
         # app.py's lifespan fail-closes when config.RUNTIME_MODE is not
