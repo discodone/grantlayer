@@ -33,7 +33,7 @@ def _make_policy_pack(**kwargs) -> dict:
             {"code": "missing_tax_clearance", "severity": "warning"},
         ],
         "deadlines": [
-            {"name": "submission_deadline", "dueAt": "2026-12-31T23:59:59Z", "required": True}
+            {"name": "submission_deadline", "dueAt": "2099-12-31T23:59:59Z", "required": True}
         ],
         "amountLimits": {
             "maxAmount": 50000,

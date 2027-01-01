@@ -87,7 +87,7 @@ class TestComplianceGapReportBuilder(unittest.TestCase):
             action="read",
             resource="doc-1",
             valid_from="2026-01-01T00:00:00Z",
-            valid_until="2026-12-31T23:59:59Z",
+            valid_until="2099-12-31T23:59:59Z",
             created_by="admin",
             reason="Test",
             signature="sigsig",
@@ -299,7 +299,7 @@ class TestComplianceGapReportBuilder(unittest.TestCase):
             action="read",
             resource="doc-1",
             valid_from="2026-01-01T00:00:00Z",
-            valid_until="2026-12-31T23:59:59Z",
+            valid_until="2099-12-31T23:59:59Z",
             created_by="admin",
             reason="Test",
         )
@@ -323,7 +323,7 @@ class TestComplianceGapReportBuilder(unittest.TestCase):
             action="read",
             resource="doc-1",
             valid_from="2026-01-01T00:00:00Z",
-            valid_until="2026-12-31T23:59:59Z",
+            valid_until="2099-12-31T23:59:59Z",
             created_by="admin",
             reason="Test",
         )

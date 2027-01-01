@@ -123,7 +123,7 @@ class _Base(unittest.TestCase):
             action="submit_anchor",
             resource="cardano/preprod",
             valid_from="2026-01-01T00:00:00Z",
-            valid_until="2027-01-01T00:00:00Z",
+            valid_until="2099-12-31T23:59:59Z",
             created_by="test-op",
             reason="anchor exercise contract grant",
         )
