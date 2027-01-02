@@ -197,7 +197,7 @@ class TestGrantRequestServiceUnit:
 class TestOperatorServiceUnit:
     def setup_method(self):
         self.repo = MagicMock(spec=IOperatorRepository)
-        self.svc = OperatorService(repo=self.repo)
+        self.svc = OperatorService(repo=self.repo, session=MagicMock())
 
     def test_revoke_operator_delegates_to_repo(self):
         self.repo.revoke.return_value = True
@@ -206,8 +206,11 @@ class TestOperatorServiceUnit:
 
     def test_rotate_token_delegates_to_repo(self):
         self.repo.rotate_token.return_value = "new-token"
-        result = self.svc.rotate_token("op1")
+        # The audit event itself is proven in test_operator_token_audit_event.py.
+        with patch("backend.src.auth.operator_service._audit_log") as mock_audit:
+            result = self.svc.rotate_token("op1", rotated_by="tester")
         assert result == "new-token"
+        mock_audit.append_event.assert_called_once()
 
     def test_get_operator_safe_returns_none_when_not_found(self):
         self.repo.get_any.return_value = None

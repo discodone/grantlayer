@@ -341,7 +341,7 @@ class TestGl119Rotation(_BaseGl119):
     def test_rotation_returns_new_raw_token_once(self):
         """rotate_operator_token returns a new raw token string."""
         self._insert_operator("op-1", "Alice", "owner", "old-token")
-        new_token = self.ops_mod.rotate_operator_token("op-1")
+        new_token = self.ops_mod.rotate_operator_token("op-1", rotated_by="tester")
         self.assertIsNotNone(new_token)
         self.assertIsInstance(new_token, str)
         self.assertTrue(len(new_token) > 0)
@@ -349,14 +349,14 @@ class TestGl119Rotation(_BaseGl119):
     def test_old_token_fails_after_rotation(self):
         """After rotation the previous raw token no longer authenticates."""
         self._insert_operator("op-1", "Alice", "owner", "old-token")
-        self.ops_mod.rotate_operator_token("op-1")
+        self.ops_mod.rotate_operator_token("op-1", rotated_by="tester")
         op = self.ops_mod.authenticate_operator("Bearer old-token")
         self.assertIsNone(op)
 
     def test_new_token_authenticates_after_rotation(self):
         """The token returned by rotation authenticates successfully."""
         self._insert_operator("op-1", "Alice", "owner", "old-token")
-        new_token = self.ops_mod.rotate_operator_token("op-1")
+        new_token = self.ops_mod.rotate_operator_token("op-1", rotated_by="tester")
         op = self.ops_mod.authenticate_operator(f"Bearer {new_token}")
         self.assertIsNotNone(op)
         self.assertEqual(op.operator_id, "op-1")
@@ -366,7 +366,7 @@ class TestGl119Rotation(_BaseGl119):
         self._insert_operator("op-1", "Alice", "owner", "old-token")
         old_lookup = self.ops_mod.derive_token_lookup_hash("old-token")
 
-        new_token = self.ops_mod.rotate_operator_token("op-1")
+        new_token = self.ops_mod.rotate_operator_token("op-1", rotated_by="tester")
         new_lookup = self.ops_mod.derive_token_lookup_hash(new_token)
 
         conn = self.db_mod.get_conn()
@@ -384,7 +384,7 @@ class TestGl119Rotation(_BaseGl119):
     def test_rotated_token_has_expiry_and_rotated_at(self):
         """Rotation updates expires_at and rotated_at metadata."""
         self._insert_operator("op-1", "Alice", "owner", "old-token")
-        self.ops_mod.rotate_operator_token("op-1")
+        self.ops_mod.rotate_operator_token("op-1", rotated_by="tester")
 
         conn = self.db_mod.get_conn()
         try:
@@ -403,7 +403,7 @@ class TestGl119Rotation(_BaseGl119):
     def test_rotation_does_not_store_raw_token(self):
         """The raw token returned by rotation is not stored in the DB."""
         self._insert_operator("op-1", "Alice", "owner", "old-token")
-        new_token = self.ops_mod.rotate_operator_token("op-1")
+        new_token = self.ops_mod.rotate_operator_token("op-1", rotated_by="tester")
 
         conn = self.db_mod.get_conn()
         try:
@@ -420,7 +420,7 @@ class TestGl119Rotation(_BaseGl119):
 
     def test_rotation_returns_none_for_missing_operator(self):
         """rotate_operator_token returns None if operator does not exist."""
-        result = self.ops_mod.rotate_operator_token("nonexistent-op")
+        result = self.ops_mod.rotate_operator_token("nonexistent-op", rotated_by="tester")
         self.assertIsNone(result)
 
 

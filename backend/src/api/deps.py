@@ -377,7 +377,7 @@ def get_grant_request_service(db: Session = Depends(get_db)) -> GrantRequestServ
 
 
 def get_operator_service(db: Session = Depends(get_db)) -> OperatorService:
-    return OperatorService(repo=SqlAlchemyOperatorRepository(db))
+    return OperatorService(repo=SqlAlchemyOperatorRepository(db), session=db)
 
 
 def enforce_api_key_write_scope(auth_ctx: dict) -> None:
@@ -479,4 +479,4 @@ def get_async_grant_request_service(db: AsyncSession = Depends(get_async_db)) ->
 
 
 def get_async_operator_service(db: AsyncSession = Depends(get_async_db)) -> AsyncOperatorService:
-    return AsyncOperatorService(repo=SqlAlchemyAsyncOperatorRepository(db))
+    return AsyncOperatorService(repo=SqlAlchemyAsyncOperatorRepository(db), session=db)
