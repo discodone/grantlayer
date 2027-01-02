@@ -146,6 +146,33 @@ def _filter_chain_rows(rows: list[dict]) -> list[dict]:
     return [r for r in rows if r.get("row_hash") is not None]
 
 
+def _non_canonical_values(row: dict) -> list[str]:
+    """List stored values that differ from the form the hashes are built on.
+
+    _row_to_audit_event maps several raw values to one (9 and 1 to True, '' to
+    "legacy_mode", 3.5 to 3), so the hashes cannot tell them apart. The writer
+    only ever stores the canonical form. NULL stays allowed in the nullable
+    columns because rows from before those columns existed hold it.
+    """
+    def is_flag(value: object) -> bool:
+        return isinstance(value, int) and value in (0, 1)
+
+    def is_text(value: object) -> bool:
+        return isinstance(value, str) and value != ""
+
+    canonical = {
+        "approved": is_flag(row["approved"]),
+        "challenge_present": row["challenge_present"] is None
+        or is_flag(row["challenge_present"]),
+        "challenge_result": row["challenge_result"] is None
+        or is_text(row["challenge_result"]),
+        "grant_signature_result": row["grant_signature_result"] is None
+        or is_text(row["grant_signature_result"]),
+        "seq": row.get("seq") is None or isinstance(row["seq"], int),
+    }
+    return [f"{column}={row[column]!r}" for column, ok in canonical.items() if not ok]
+
+
 def _verify_single_event(
     event: AuditEvent,
     expected_prev_hash: Optional[str],
@@ -246,6 +273,9 @@ def _build_report_recommendations(
         has_prev_hash_mismatch = any(
             "prev_hash mismatch" in f["reason"] for f in failures
         )
+        has_non_canonical_value = any(
+            "non-canonical stored value" in f["reason"] for f in failures
+        )
 
         if has_row_hash_mismatch:
             recommendations.append(
@@ -257,7 +287,16 @@ def _build_report_recommendations(
                 "Investigate prev_hash mismatches: chain continuity may be "
                 "broken or events reordered."
             )
-        if not has_row_hash_mismatch and not has_prev_hash_mismatch:
+        if has_non_canonical_value:
+            recommendations.append(
+                "Investigate non-canonical stored values: the application never "
+                "writes them, so the row was changed directly in the database."
+            )
+        if not (
+            has_row_hash_mismatch
+            or has_prev_hash_mismatch
+            or has_non_canonical_value
+        ):
             recommendations.append(
                 "Investigate verification failures: review audit_events for "
                 "anomalies."
@@ -277,6 +316,7 @@ def verify_audit_hash_chain() -> dict:
       1. Each stored row_hash matches the hash recomputed from the event fields
          and the expected prev_hash (previous event's row_hash, or None for genesis).
       2. Each stored prev_hash equals the expected prev_hash.
+      3. Each stored value has the canonical form the hashes are built on.
 
     Returns a structured dict:
         {
@@ -299,9 +339,23 @@ def verify_audit_hash_chain() -> dict:
     failures: list[dict] = []
 
     for i, row in enumerate(chain_rows):
-        event = _row_to_audit_event(row)
+        for value in _non_canonical_values(row):
+            failures.append({
+                "event_id": row["id"],
+                "index": i,
+                "reason": f"non-canonical stored value: {value}",
+            })
         expected_prev_hash = chain_rows[i - 1]["row_hash"] if i > 0 else None
-        failures.extend(_verify_single_event(event, expected_prev_hash, i))
+        try:
+            event = _row_to_audit_event(row)
+            failures.extend(_verify_single_event(event, expected_prev_hash, i))
+        except (TypeError, ValueError, OverflowError) as exc:
+            # A raw value no hash can be computed from is tampering, not a crash.
+            failures.append({
+                "event_id": row["id"],
+                "index": i,
+                "reason": f"row cannot be hashed: {exc}",
+            })
 
     return {
         "valid": len(failures) == 0,

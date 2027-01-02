@@ -598,6 +598,103 @@ class TestTamperEvidenceAdversarial(_BaseChainAttack):
         )
 
 
+class TestNonCanonicalRawValues(_BaseChainAttack):
+    """Attack 11: replace a stored value by another one that reads the same.
+
+    Hashing uses normalized values (9 and 1 are both True, '' reads as
+    "legacy_mode", seq 3.5 reads as 3), so neither the row hash nor the anchored
+    head can see such an edit. Verification has to reject the raw value itself.
+    """
+
+    def _edit(self, index: int, column: str, value: Any) -> dict:
+        row = self._rows()[index]
+        self._disable_immutability()
+        self.db.execute(
+            f"UPDATE audit_events SET {column}=:v WHERE id=:i",
+            {"v": value, "i": row["id"]},
+        )
+        return row
+
+    def _assert_rejected(self, column: str, value: Any, index: int = 2) -> None:
+        head = self._anchor_head()
+        row = self._edit(index, column, value)
+        self.assertEqual(
+            self._anchor_head(), head,
+            "precondition: this edit is invisible to the anchored head",
+        )
+        result = self._verify()
+        self.assertFalse(result["valid"], f"{column}={value!r} passed verification")
+        self.assertEqual([f["event_id"] for f in result["failures"]], [row["id"]])
+        self.assertIn(
+            f"non-canonical stored value: {column}=", result["failures"][0]["reason"]
+        )
+
+    def test_approved_truthy_integer(self) -> None:
+        self._assert_rejected("approved", 9)
+
+    def test_approved_truthy_text(self) -> None:
+        self._assert_rejected("approved", "no")
+
+    def test_approved_truthy_fraction(self) -> None:
+        self._assert_rejected("approved", 0.5)
+
+    def test_challenge_present_empty_text(self) -> None:
+        self._assert_rejected("challenge_present", "")
+
+    def test_challenge_present_fraction(self) -> None:
+        self._assert_rejected("challenge_present", 0.5)
+
+    def test_challenge_present_truthy_integer(self) -> None:
+        self._append_one(challenge_id="c-1", challenge_present=True)
+        self._assert_rejected("challenge_present", 9, index=5)
+
+    def test_challenge_result_empty(self) -> None:
+        self._assert_rejected("challenge_result", "")
+
+    def test_challenge_result_empty_blob(self) -> None:
+        self._assert_rejected("challenge_result", b"")
+
+    def test_grant_signature_result_empty(self) -> None:
+        self._assert_rejected("grant_signature_result", "")
+
+    def test_seq_fraction(self) -> None:
+        self._assert_rejected("seq", 3.5)
+
+    def test_unreadable_value_is_reported_instead_of_crashing(self) -> None:
+        row = self._edit(2, "challenge_present", "abc")
+        result = self._verify()
+        self.assertFalse(result["valid"])
+        self.assertEqual({f["event_id"] for f in result["failures"]}, {row["id"]})
+
+    def test_unhashable_value_is_reported_instead_of_crashing(self) -> None:
+        row = self._edit(2, "action", b"action-2")
+        result = self._verify()
+        self.assertFalse(result["valid"])
+        self.assertEqual({f["event_id"] for f in result["failures"]}, {row["id"]})
+
+    def test_report_names_the_cause(self) -> None:
+        self._edit(2, "approved", 9)
+        report = self.audit.build_audit_chain_verification_report()
+        self.assertEqual(report["status"], "invalid")
+        self.assertEqual(len(report["recommendations"]), 1)
+        self.assertIn("non-canonical", report["recommendations"][0])
+
+    def test_legacy_null_values_stay_valid(self) -> None:
+        """Rows from before these columns existed hold NULL. They must keep
+        verifying, which also means a later edit of a default to NULL passes."""
+        head = self._anchor_head()
+        self._disable_immutability()
+        self.db.execute(
+            "UPDATE audit_events SET challenge_present=NULL, "
+            "challenge_result=NULL, grant_signature_result=NULL",
+            {},
+        )
+        result = self._verify()
+        self.assertTrue(result["valid"], result["failures"])
+        self.assertEqual(result["checked"], 5)
+        self.assertEqual(self._anchor_head(), head)
+
+
 class TestDetectionIsNonVacuous(_BaseChainAttack):
     """RED-before-GREEN: prove each GREEN detection genuinely DEPENDS on its
     defence by disabling the defence and showing the same attack slips through.
