@@ -2,6 +2,8 @@
 
 Python client library for the [GrantLayer](https://github.com/discodone/grantlayer) API.
 
+**Status:** Developer Preview — for local evaluation and controlled pilots only.
+
 ## Installation
 
 ```bash

@@ -11,31 +11,33 @@ Validates:
 - Branch-scope guard (conditional on gl-147-minimal-python-sdk branch)
 """
 
-import importlib.util
+import importlib
 import json
 import subprocess
 import sys
 import types
 import unittest
-import urllib.error
-import urllib.request
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import httpx
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SDK_PY = REPO_ROOT / "sdk" / "python" / "grantlayer_client.py"
-SDK_README = REPO_ROOT / "sdk" / "python" / "README.md"
+# The single-file client under sdk/python/ was replaced by the sdk/grantlayer package.
+SDK_DIR = REPO_ROOT / "sdk"
+SDK_PY = SDK_DIR / "grantlayer" / "client.py"
+SDK_README = SDK_DIR / "README.md"
 JSON_ARTIFACT = REPO_ROOT / "docs" / "examples" / "gl147" / "minimal_python_sdk.json"
 
 
 def _load_sdk() -> types.ModuleType:
-    spec = importlib.util.spec_from_file_location("grantlayer_client", SDK_PY)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    if str(SDK_DIR) not in sys.path:
+        sys.path.insert(0, str(SDK_DIR))
+    return importlib.import_module("grantlayer")
 
 
 def _make_mock_response(status: int, body: object) -> MagicMock:
+    """Only used by tests that still pin the removed urllib client."""
     mock_resp = MagicMock()
     mock_resp.__enter__ = lambda s: s
     mock_resp.__exit__ = MagicMock(return_value=False)
@@ -43,6 +45,18 @@ def _make_mock_response(status: int, body: object) -> MagicMock:
     mock_resp.read.return_value = json.dumps(body).encode("utf-8")
     mock_resp.headers = {}
     return mock_resp
+
+
+_REAL_HTTPX_CLIENT = httpx.Client
+
+
+def _mock_http(handler):
+    """Route the SDK's own httpx.Client through *handler*; no network is used."""
+
+    def factory(**kwargs):
+        return _REAL_HTTPX_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
+
+    return patch.object(httpx, "Client", factory)
 
 
 class TestGl147FilesExist(unittest.TestCase):
@@ -152,8 +166,18 @@ class TestGl147SdkImport(unittest.TestCase):
         self.mod = _load_sdk()
 
     def test_no_network_at_import(self):
-        # Loading the module must not have made network calls; if we got here, it didn't.
-        self.assertIsNotNone(self.mod)
+        # Fresh interpreter: the package may already be imported in this process.
+        code = (
+            "import socket, sys\n"
+            "def _blocked(*args, **kwargs):\n"
+            "    raise AssertionError('network access at import')\n"
+            "socket.socket.connect = _blocked\n"
+            "socket.getaddrinfo = _blocked\n"
+            f"sys.path.insert(0, {str(SDK_DIR)!r})\n"
+            "import grantlayer\n"
+        )
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_grantlayerclient_is_class(self):
         self.assertTrue(
@@ -161,11 +185,11 @@ class TestGl147SdkImport(unittest.TestCase):
             "GrantLayerClient must be a class",
         )
 
-    def test_grantlayerclienterror_is_exception_class(self):
-        self.assertTrue(issubclass(self.mod.GrantLayerClientError, Exception))
+    def test_grantlayererror_is_exception_class(self):
+        self.assertTrue(issubclass(self.mod.GrantLayerError, Exception))
 
     def test_grantlayerhttperror_is_exception_class(self):
-        self.assertTrue(issubclass(self.mod.GrantLayerHTTPError, self.mod.GrantLayerClientError))
+        self.assertTrue(issubclass(self.mod.GrantLayerHTTPError, self.mod.GrantLayerError))
 
     def test_grantlayerjsonerror_is_exception_class(self):
         self.assertTrue(issubclass(self.mod.GrantLayerJSONError, self.mod.GrantLayerClientError))
@@ -188,25 +212,32 @@ class TestGl147SdkBehavior(unittest.TestCase):
         self.mod = _load_sdk()
         self.Client = self.mod.GrantLayerClient
 
+    def _capture(self, call, *, base_url="http://localhost:8765", token=None,
+                 status=200, body=None):
+        """Run call(client) against a canned response; return (request, result)."""
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(status, json={} if body is None else body)
+
+        with _mock_http(handler):
+            result = call(self.Client(base_url, token=token, max_retries=0))
+        self.assertEqual(len(seen), 1)
+        return seen[0], result
+
     def test_base_url_trailing_slash_normalized(self):
-        c = self.Client("http://localhost:8765/")
-        self.assertEqual(c.base_url, "http://localhost:8765")
+        req, _ = self._capture(lambda c: c.health(), base_url="http://localhost:8765/")
+        self.assertEqual(str(req.url), "http://localhost:8765/health")
 
     def test_base_url_no_slash_unchanged(self):
-        c = self.Client("http://localhost:8765")
-        self.assertEqual(c.base_url, "http://localhost:8765")
+        req, _ = self._capture(lambda c: c.health())
+        self.assertEqual(str(req.url), "http://localhost:8765/health")
 
-    def test_request_json_builds_correct_url(self):
-        c = self.Client("http://localhost:8765")
-        captured = {}
-
-        def fake_urlopen(req, timeout=None):
-            captured["url"] = req.full_url
-            return _make_mock_response(200, {"status": "ok"})
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            c.request_json("GET", "/health")
-        self.assertEqual(captured["url"], "http://localhost:8765/health")
+    def test_request_builds_correct_url(self):
+        req, _ = self._capture(lambda c: c.get_grant("grant-1"))
+        self.assertEqual(req.method, "GET")
+        self.assertEqual(str(req.url), "http://localhost:8765/v1/grants/grant-1")
 
     def test_request_json_path_leading_slash_normalized(self):
         c = self.Client("http://localhost:8765")
@@ -221,93 +252,37 @@ class TestGl147SdkBehavior(unittest.TestCase):
         self.assertEqual(captured["url"], "http://localhost:8765/health")
 
     def test_json_body_sets_content_type(self):
-        c = self.Client("http://localhost:8765")
-        captured = {}
-
-        def fake_urlopen(req, timeout=None):
-            captured["ct"] = req.get_header("Content-type")
-            return _make_mock_response(200, {})
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            c.request_json("POST", "/v1/grants", body={"subject": "s"})
-        self.assertEqual(captured["ct"], "application/json")
+        req, _ = self._capture(lambda c: c.create_grant(subjectId="s"))
+        self.assertEqual(req.headers["Content-Type"], "application/json")
+        self.assertEqual(json.loads(req.content), {"subjectId": "s"})
 
     def test_no_body_does_not_set_content_type(self):
-        c = self.Client("http://localhost:8765")
-        captured = {}
-
-        def fake_urlopen(req, timeout=None):
-            captured["ct"] = req.get_header("Content-type")
-            return _make_mock_response(200, {})
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            c.request_json("GET", "/health")
-        self.assertIsNone(captured.get("ct"))
+        req, _ = self._capture(lambda c: c.health())
+        self.assertNotIn("Content-Type", req.headers)
 
     def test_token_sets_authorization_header(self):
-        c = self.Client("http://localhost:8765", token="demo-token-local")
-        captured = {}
-
-        def fake_urlopen(req, timeout=None):
-            captured["auth"] = req.get_header("Authorization")
-            return _make_mock_response(200, {})
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            c.request_json("GET", "/v1/grants")
-        self.assertEqual(captured["auth"], "Bearer demo-token-local")
+        req, _ = self._capture(lambda c: c.list_grants(), token="demo-token-local")
+        self.assertEqual(req.headers["Authorization"], "Bearer demo-token-local")
 
     def test_no_token_no_authorization_header(self):
-        c = self.Client("http://localhost:8765", token=None)
-        captured = {}
-
-        def fake_urlopen(req, timeout=None):
-            captured["auth"] = req.get_header("Authorization")
-            return _make_mock_response(200, {})
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            c.request_json("GET", "/health")
-        self.assertIsNone(captured.get("auth"))
+        req, _ = self._capture(lambda c: c.health())
+        self.assertNotIn("Authorization", req.headers)
 
     def test_http_error_raises_grantlayerhttperror(self):
-        c = self.Client("http://localhost:8765", token="secret-token-local")
-
-        def fake_urlopen(req, timeout=None):
-            err = urllib.error.HTTPError(
-                url="http://localhost:8765/v1/grants",
-                code=403,
-                msg="Forbidden",
-                hdrs=None,
-                fp=None,
-            )
-            err.read = lambda: json.dumps({"error": "forbidden"}).encode("utf-8")
-            raise err
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            with self.assertRaises(self.mod.GrantLayerHTTPError) as ctx:
-                c.request_json("GET", "/v1/grants")
-
-        exc = ctx.exception
-        self.assertEqual(exc.status, 403)
+        with self.assertRaises(self.mod.GrantLayerHTTPError) as ctx:
+            self._capture(lambda c: c.list_grants(), status=403, body={"error": "forbidden"})
+        self.assertEqual(ctx.exception.status_code, 403)
 
     def test_http_error_does_not_expose_token(self):
-        c = self.Client("http://localhost:8765", token="secret-token-local")
-
-        def fake_urlopen(req, timeout=None):
-            err = urllib.error.HTTPError(
-                url="http://localhost:8765/v1/grants",
-                code=401,
-                msg="Unauthorized",
-                hdrs=None,
-                fp=None,
+        with self.assertRaises(self.mod.GrantLayerHTTPError) as ctx:
+            self._capture(
+                lambda c: c.list_grants(),
+                token="secret-token-local",
+                status=401,
+                body={"error": "unauthorized"},
             )
-            err.read = lambda: json.dumps({"error": "unauthorized"}).encode("utf-8")
-            raise err
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            with self.assertRaises(self.mod.GrantLayerHTTPError) as ctx:
-                c.request_json("GET", "/v1/grants")
-
         self.assertNotIn("secret-token-local", str(ctx.exception))
+        self.assertNotIn("secret-token-local", repr(ctx.exception))
 
     def test_invalid_json_raises_grantlayerjsonerror(self):
         c = self.Client("http://localhost:8765")
@@ -325,29 +300,21 @@ class TestGl147SdkBehavior(unittest.TestCase):
             with self.assertRaises(self.mod.GrantLayerJSONError):
                 c.request_json("GET", "/health")
 
-    def test_url_error_raises_grantlayerclienterror(self):
-        c = self.Client("http://localhost:8765")
+    def test_connection_error_raises_grantlayerconnectionerror(self):
+        def handler(request):
+            raise httpx.ConnectError("Connection refused", request=request)
 
-        def fake_urlopen(req, timeout=None):
-            raise urllib.error.URLError("Connection refused")
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            with self.assertRaises(self.mod.GrantLayerClientError):
-                c.request_json("GET", "/health")
+        self.assertTrue(
+            issubclass(self.mod.GrantLayerConnectionError, self.mod.GrantLayerError)
+        )
+        with _mock_http(handler):
+            with self.assertRaises(self.mod.GrantLayerConnectionError):
+                self.Client("http://localhost:8765", max_retries=0).health()
 
     def test_health_calls_get_health(self):
-        c = self.Client("http://localhost:8765")
-        captured = {}
-
-        def fake_urlopen(req, timeout=None):
-            captured["method"] = req.get_method()
-            captured["url"] = req.full_url
-            return _make_mock_response(200, {"status": "ok"})
-
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            c.health()
-        self.assertEqual(captured["method"], "GET")
-        self.assertIn("/health", captured["url"])
+        req, _ = self._capture(lambda c: c.health())
+        self.assertEqual(req.method, "GET")
+        self.assertEqual(req.url.path, "/health")
 
     def test_ready_calls_get_readiness(self):
         c = self.Client("http://localhost:8765")
@@ -363,13 +330,9 @@ class TestGl147SdkBehavior(unittest.TestCase):
         self.assertEqual(captured["method"], "GET")
         self.assertIn("/readiness", captured["url"])
 
-    def test_response_object_has_status_and_body(self):
-        c = self.Client("http://localhost:8765")
-
-        with patch("urllib.request.urlopen", return_value=_make_mock_response(200, {"status": "ok"})):
-            resp = c.health()
-        self.assertEqual(resp.status, 200)
-        self.assertEqual(resp.body, {"status": "ok"})
+    def test_call_returns_parsed_body(self):
+        _, result = self._capture(lambda c: c.health(), body={"status": "ok"})
+        self.assertEqual(result, {"status": "ok"})
 
 
 class TestGl147ReadmeContent(unittest.TestCase):
@@ -378,10 +341,7 @@ class TestGl147ReadmeContent(unittest.TestCase):
         self.lower = self.text.lower()
 
     def test_developer_preview_status(self):
-        self.assertTrue(
-            "developer-preview" in self.lower or "local" in self.lower,
-            "README must mention developer-preview or local status",
-        )
+        self.assertIn("developer preview", self.lower)
 
     def test_not_package_published(self):
         self.assertTrue(
