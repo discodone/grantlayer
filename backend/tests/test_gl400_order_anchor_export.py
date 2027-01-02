@@ -39,6 +39,8 @@ import os
 import unittest
 import uuid
 
+import pytest
+
 _JWT_SECRET = "gl400-test-hs256-secret-32chars!"
 
 
@@ -50,6 +52,7 @@ def _make_client():
     return TestClient(create_app(), raise_server_exceptions=False)
 
 
+@pytest.mark.usefixtures("private_audit_db")
 class TestOrderAnchorExportMode(unittest.TestCase):
     def setUp(self):
         self._orig_jwt_secret = os.environ.get("GRANTLAYER_JWT_SECRET")

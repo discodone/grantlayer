@@ -21,6 +21,7 @@ import json
 import os
 import unittest
 
+import pytest
 
 _TEST_SECRET = "gl322-test-hs256-secret-32chars!!"
 
@@ -113,6 +114,7 @@ class TestAuditVerifyEndpoint(unittest.TestCase):
         data = resp.json()
         self.assertIsInstance(data["valid"], bool)
 
+    @pytest.mark.usefixtures("private_audit_db")
     def test_intact_chain_reports_valid_true(self):
         """Strengthened coverage: an intact chain must verify as valid.
 

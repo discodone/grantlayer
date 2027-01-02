@@ -148,6 +148,8 @@ class TestWorkspacesRouter(unittest.TestCase):
         self.assertIsNotNone(router)
 
     def test_patch_plan_requires_auth(self):
+        # Without a configured token the test mode is open by design.
+        _admin_token()
         client = _make_client()
         resp = client.patch("/v1/workspaces/nonexistent/plan", json={"plan_tier": "pro"})
         self.assertEqual(resp.status_code, 401)
@@ -172,6 +174,8 @@ class TestWorkspacesRouter(unittest.TestCase):
         self.assertEqual(resp.status_code, 404)
 
     def test_list_workspaces_requires_auth(self):
+        # Without a configured token the test mode is open by design.
+        _admin_token()
         client = _make_client()
         resp = client.get("/v1/workspaces")
         self.assertEqual(resp.status_code, 401)
