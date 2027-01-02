@@ -11,6 +11,25 @@ retained for provenance; they are not current versions.
 
 ## [Unreleased]
 
+### Admin actions name the caller in the audit chain
+- New event `grant_issued`: who issued which grant to whom. It is written for
+  `POST /v1/grants` and for every approved grant request, next to the events
+  that existed before. Creating a grant therefore adds two events, not one.
+- Ending a grant by revoking its request now also writes `grant_revoked`.
+- New event `workspace_plan_updated` with the old and new values, and new event
+  `operator_token_rotated`. The bootstrap operator is recorded as
+  `operator_created` by `bootstrap`.
+- `operator_created` and `operator_revoked` name the caller instead of `admin`.
+  `admin` remains for the static admin token, which has no identity.
+- The bulk endpoints name the operator instead of `bulk`, and `bulk-approve`
+  refuses the caller's own requests in operator mode, like the single endpoint.
+- An admin caller whose token has no `sub` is refused with
+  `operator_identity_unresolved`.
+- Python: `rotate_operator_token()` and `rotate_token()` require `rotated_by`,
+  `GrantService.create_grant()` requires `issued_by`, and the operator services
+  take the session.
+- Existing events and their hashes are unchanged.
+
 ### Audit verification rejects non-canonical stored values
 - `GET /v1/audit/verify` and the chain verification report now fail when a
   stored value was replaced by another one that reads the same (`approved` 9
