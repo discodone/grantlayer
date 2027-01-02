@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrantLayer: Tickets für KI-Agenten</title>
+<meta name="description" content="GrantLayer gibt KI-Agenten signierte Berechtigungen mit Enddatum, prüft jede Aktion und hält jede Antwort in einem Log fest, das jeder nachprüfen kann. Open Source, auf deinem Server.">
+<meta name="theme-color" content="#0a5cff">
+<link rel="canonical" href="https://grantlayer.de/de/">
+<link rel="alternate" hreflang="en" href="https://grantlayer.de/">
+<link rel="alternate" hreflang="de" href="https://grantlayer.de/de/">
+<link rel="alternate" hreflang="x-default" href="https://grantlayer.de/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KI-Agenten brauchen ein Ticket.">
+<meta property="og:description" content="Signierte Berechtigungen mit Enddatum und ein Log, das du selbst prüfen kannst. Open Source, auf deinem Server.">
+<meta property="og:url" content="https://grantlayer.de/de/">
+<meta property="og:image" content="https://grantlayer.de/og-de.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../home.css">
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#ffb400" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
+  <nav aria-label="Hauptmenü">
+    <a class="wide" href="#how">So geht’s</a>
+    <a href="verify/">Prüfen</a>
+    <a href="docs/">Doku</a>
+    <a class="gh" href="https://github.com/discodone/grantlayer">GitHub</a>
+    <a href="../" hreflang="en" lang="en" aria-label="English">EN</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<svg id="line" aria-hidden="true"><defs><clipPath id="inhero"><rect id="heroRect" width="100%"/></clipPath></defs><path id="whole"/><path id="cut" class="cut"/><path id="white" class="onblue" clip-path="url(#inhero)"/></svg>
+<svg id="over" aria-hidden="true"><g id="train"><rect x="-23" y="-13" width="46" height="26" rx="9"/><rect class="w" x="-14" y="-6" width="11" height="9" rx="2"/><rect class="w" x="3" y="-6" width="11" height="9" rx="2"/></g></svg>
+
+<div class="hero blue" id="hero"><div class="wrap in">
+  <h1>KI-Agenten brauchen ein Ticket.</h1>
+  <div class="pitch">
+    <p>GrantLayer gibt jedem Agenten eine signierte Berechtigung mit Enddatum, prüft damit jede Aktion und schreibt jede Antwort in ein Log, das jeder nachprüfen kann. Open Source, auf deinem eigenen Server.</p>
+    <div class="row"><a class="btn" href="#run">Selbst ausprobieren</a><a class="btn plain" href="https://github.com/discodone/grantlayer">Code ansehen</a></div>
+  </div>
+  <div class="map" id="map">
+    <svg id="tracks" aria-hidden="true"></svg>
+    <ul class="tickets" id="tickets"></ul>
+    <div class="gate"><span class="stop hub"></span><div class="told" id="told" role="status">Hier hält jede Anfrage</div></div>
+    <div class="book"><h2>Dein Log bisher</h2><ol id="book"></ol><p>Eine Simulation in deinem Browser, mit der echten Hash-Regel. Erlaubt oder abgelehnt: Jede Anfrage wird festgehalten.</p></div>
+  </div>
+</div></div>
+
+<section class="cheat" id="demo"><div class="wrap in">
+  <div class="try">
+    <h2>Jetzt schummel mal</h2>
+    <p class="text">Dieses Log ist echt: die ersten sieben Einträge vom Produktivserver von GrantLayer, 18. Juli 2026. Ihr Hash steht auf Cardano. Öffne einen Eintrag und ändere etwas.</p>
+    <div class="row">
+      <button class="btn" id="tamper" type="button">Eintrag 4 ändern</button>
+      <a class="btn plain" href="https://cardanoscan.io/transaction/820b74da9a96072c055ac9f234cca88d1c6b0a29ec4a63270f78bff807e07c1a?tab=metadata">Hash auf Cardano ansehen</a>
+    </div>
+    <div class="verdict" id="verdict" aria-live="polite">
+      <strong id="said">Sieben Einträge werden geprüft</strong>
+      <dl>
+        <div><dt>Dein Browser hat berechnet</dt><dd id="mine">…</dd></div>
+        <div><dt>Veröffentlicht für Cardano-Block 13.694.777</dt><dd id="theirs">9c00b97663d46445b02058bb56bf8fd18997c30a457628be00061f3096d00969</dd></div>
+      </dl>
+      <p>Die Prüfung läuft auf deinem Gerät. Nichts, was du eintippst, wird übertragen.</p>
+    </div>
+    <noscript><p>Diese Prüfung braucht JavaScript. Dasselbe prüft auch <a href="https://github.com/discodone/grantlayer/blob/main/scripts/verify-anchor.py">verify-anchor.py</a>.</p></noscript>
+  </div>
+  <ol class="log" id="entries"></ol>
+</div></section>
+
+<section id="how"><div class="wrap in">
+  <div class="indent">
+    <h2>Immer dieselben vier Stationen</h2>
+    <p class="text">In der API heißt ein Ticket „Grant“. So ist es unterwegs.</p>
+  </div>
+  <ol class="steps">
+    <li class="step"><span class="stop"></span>
+      <div><h3>Du stellst das Ticket aus</h3><p>Ein Agent, eine Aktion, eine Ressource, ein Enddatum. GrantLayer signiert es, ein gefälschtes Ticket gilt also nicht.</p></div>
+<pre>gl.create_grant(
+    subjectId="backup-agent",
+    role="agent",
+    action="pg_dump",
+    resource="db/postgres",
+    validFrom="2027-01-02T00:00:00Z",
+    validUntil="2027-02-01T00:00:00Z",
+    createdBy="anton",
+    reason="nächtliches Backup",
+)</pre></li>
+    <li class="step"><span class="stop"></span>
+      <div><h3>Der Agent fragt zuerst</h3><p>Bevor er etwas tut, fragt der Agent bei GrantLayer nach. Er bekommt ein klares Ja oder Nein, mit einem Grund, den er auswerten kann. An die Antwort halten muss er sich selbst: GrantLayer entscheidet, hält ihn aber nicht mit Gewalt auf.</p></div>
+<pre>POST /v1/exercise
+
+{
+  "approved": false,
+  "result": "denied",
+  "reasonCode": "grant_expired"
+}</pre></li>
+    <li class="step"><span class="stop"></span>
+      <div><h3>Die Antwort kommt ins Log</h3><p>Jeder Eintrag enthält den Hash des vorherigen. Änderst du einen alten, passt danach nichts mehr. Weiter oben kannst du das ausprobieren.</p></div>
+<pre>hash = sha256(voriger Hash + Eintrag)
+
+Eintrag 6   46a000f9…
+Eintrag 7   9c00b976…</pre></li>
+    <li class="step"><span class="stop"></span>
+      <div><h3>Der neueste Hash kommt auf eine öffentliche Blockchain</h3><p>Wenn du willst, schreibt GrantLayer den neuesten Hash auf Cardano. Nur dieser Hash, die Zahl der Einträge und die Uhrzeit verlassen deinen Server. Dieser Schritt ist freiwillig.</p></div>
+<pre>{
+  "h": "9c00b976…6d00969",
+  "s": 7,
+  "t": "2026-07-18T16:08:33Z"
+}</pre></li>
+  </ol>
+</div></section>
+
+<section class="refused" id="refused"><div class="wrap in">
+  <div>
+    <h2>Nein zum eigenen Backup</h2>
+    <p class="text">GrantLayer kontrolliert auch die Aufgaben auf dem eigenen Server. Gleich in der ersten Nacht lehnte es dort das Datenbank-Backup ab, weil die Signatur der Berechtigung nicht stimmte. Ablehnung und Korrektur stehen beide im Log, in den Einträgen unter dem zweiten Anker.</p>
+  </div>
+  <div>
+    <div class="case"><span class="stop no"></span><div><time datetime="2026-07-19T01:20:01Z">19. Juli, 01:20:01 UTC</time><h3>Backup abgelehnt</h3><p>backup-agent will pg_dump ausführen. Antwort: grant_signature_invalid.</p></div></div>
+    <div class="case"><span class="stop"></span><div><time datetime="2026-07-19T05:36:13Z">05:36:13</time><h3>Berechtigungen neu ausgestellt</h3><p>Die alten Berechtigungen werden entzogen und mit dem Produktivschlüssel neu signiert.</p></div></div>
+    <div class="case"><span class="stop"></span><div><time datetime="2026-07-19T05:36:30Z">05:36:30</time><h3>Backup erlaubt</h3><p>Derselbe Agent, dieselbe Aktion, gültige Signatur. Antwort: Zugriff erlaubt.</p></div></div>
+  </div>
+  <div class="reasons" data-band>
+    <span class="stop"></span><h3>Was abgelehnt wird</h3>
+    <ul><li><code>grant_expired</code>Das Enddatum ist vorbei.</li><li><code>grant_not_yet_valid</code>Das Startdatum liegt noch in der Zukunft.</li></ul>
+    <ul><li><code>grant_revoked</code>Jemand hat die Berechtigung entzogen.</li><li><code>grant_usage_exhausted</code>Sie wurde so oft genutzt wie erlaubt.</li></ul>
+    <ul><li><code>no_matching_grant</code>Niemand hat diese Aktion hier erlaubt.</li><li><code>grant_signature_invalid</code>Die Berechtigung wurde verändert oder mit einem unbekannten Schlüssel signiert.</li></ul>
+  </div>
+</div></section>
+
+<section id="proof"><div class="wrap in">
+  <div class="step" style="grid-template-columns:var(--gutter) minmax(0,1fr)"><span class="stop" style="margin-top:10px"></span><div>
+    <h2>Was das beweist und was nicht</h2>
+    <div class="claims">
+      <div><h3>Das beweist es</h3><ul>
+        <li>Das Log gab es in genau dieser Form, als der Block geschrieben wurde.</li>
+        <li>Seitdem hat niemand einen verankerten Eintrag geändert, gelöscht oder umsortiert, auch nicht der Betreiber.</li>
+        <li>Wer das Log hat, kann beides nachprüfen: mit einer öffentlichen Blockchain und einem Skript ohne GrantLayer-Code.</li>
+      </ul></div>
+      <div><h3>Das beweist es nicht</h3><ul>
+        <li>Dass ein Eintrag beim Schreiben gestimmt hat. Ein Log zeigt nur, dass er danach nicht geändert wurde.</li>
+        <li>Irgendetwas über Einträge nach dem neuesten Anker.</li>
+        <li>Dass ein Agent vor jeder Aktion gefragt hat. Im Log steht nur, wann er es getan hat.</li>
+      </ul></div>
+    </div>
+    <div class="anchors">
+      <h3>Bisherige Anker im Cardano-Mainnet</h3>
+      <ol id="anchors"></ol>
+      <p>Anker werden von Hand gesetzt, ohne festen Zeitplan. <a href="verify/">Prüf sie selbst</a></p>
+    </div>
+  </div></div>
+</div></section>
+
+<section class="box" id="inside"><div class="wrap in"><div class="indent">
+  <h2>Was du bekommst</h2>
+  <dl>
+    <div><dt>Getrennte Workspaces</dt><dd>Jede Anfrage gehört zu genau einem Workspace. Zugriff auf andere ist standardmäßig gesperrt.</dd></div>
+    <div><dt>Schlüssel für genau einen Agenten</dt><dd>Ein API-Schlüssel gilt nur für den Agenten, für den er erstellt wurde, nur in seinem Rahmen und nur, bis du ihn entziehst.</dd></div>
+    <div><dt>Deine eigene Anmeldung</dt><dd>Binde einen OpenID-Connect-Anbieter an oder nutze Betreiberkonten mit ablaufenden Tokens.</dd></div>
+    <div><dt>Deine eigenen Regeln</dt><dd>Ergänze eigene Bedingungen mit Open Policy Agent. Antwortet er nicht, wird die Aktion abgelehnt.</dd></div>
+    <div><dt>Signierte Webhooks</dt><dd>Deine Systeme erfahren von neuen und entzogenen Berechtigungen, mit prüfbarer Signatur.</dd></div>
+    <div><dt>DSGVO-Export und Löschung</dt><dd>Exportiere oder anonymisiere die Daten einer Person. Die Kette im Log bleibt intakt.</dd></div>
+    <div><dt>Python und TypeScript</dt><dd>Den Python-Client gibt es auf PyPI. Den TypeScript-Client baust du aus dem Repository.</dd></div>
+    <div><dt>Läuft da, wo du willst</dt><dd>Docker Compose für einen Rechner, ein Helm-Chart für Kubernetes. Darunter PostgreSQL und Redis.</dd></div>
+    <div><dt>Vollständig beschriebene API</dt><dd>Alles läuft über HTTP und steht in <a href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml">einer OpenAPI-Datei</a>.</dd></div>
+  </dl>
+</div></div></section>
+
+<section class="run" id="run"><div class="wrap in"><div class="step"><span class="stop" style="margin-top:10px"></span><div class="cols">
+  <div>
+    <h2>Starte es auf deinem Rechner</h2>
+    <p class="text">Du brauchst Docker und Git. Die Voreinstellungen sind zum Ausprobieren gedacht, nicht für den Produktivbetrieb.</p>
+    <ul>
+      <li><a href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md">Erste Berechtigung erstellen</a></li>
+      <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/self-hosting.md">Für den echten Einsatz einrichten</a></li>
+      <li><a href="https://github.com/discodone/grantlayer/tree/main/integrations/claude-code-hook">Mitschreiben, was Claude Code tut</a></li>
+    </ul>
+  </div>
+  <div class="codebox"><b>Terminal</b><button class="btn copy" id="copy" type="button">Kopieren</button><pre id="commands">git clone https://github.com/discodone/grantlayer.git
+cd grantlayer
+cp .env.example .env
+./nginx/generate-certs.sh
+docker compose up -d db
+docker compose run --rm api python3 -m alembic \
+  -c backend/alembic.ini upgrade head
+docker compose up -d
+curl -k https://localhost/health</pre></div>
+</div></div></div></section>
+
+<section class="end"><div class="wrap in"><div class="step" style="grid-template-columns:var(--gutter) minmax(0,1fr)"><span class="stop" style="margin-top:22px"></span><div class="cols"><div>
+  <h2>Früh, offen und von einer Person gebaut</h2>
+  <p class="text">GrantLayer ist eine Entwicklervorschau. Produktiv läuft es bisher bei mir selbst, es gibt keine gehostete Version und noch keine unabhängige Sicherheitsprüfung. Wenn deine Agenten an echten Systemen arbeiten, würde ich gern hören, was du brauchst.</p>
+  <div class="row">
+    <a class="btn" href="https://github.com/discodone/grantlayer/issues">Schreib mir auf GitHub</a>
+    <a class="btn plain" href="https://github.com/discodone/grantlayer/security/advisories">Sicherheitslücke melden</a>
+  </div>
+</div>
+<div class="first"><h3>Das erste Ticket für deinen Agenten</h3><p>Schritt für Schritt vom frischen Klon zur signierten Berechtigung. Anleitung auf Englisch.</p><a class="btn" href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md">Zum Schnellstart</a></div>
+</div></div></div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>GrantLayer, <span class="lic">Apache-2.0-Lizenz</span></span>
+  <ul>
+    <li><a href="verify/">Prüfen</a></li>
+    <li><a href="docs/">Doku</a></li>
+    <li><a href="https://pypi.org/project/grantlayer/">Python-Paket</a></li>
+    <li><a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md">Sicherheit</a></li>
+    <li><a href="https://github.com/discodone/grantlayer">GitHub</a></li>
+  </ul>
+</div></footer>
+
+<script src="../fold.js"></script>
+<script src="../home.js"></script>
+</body>
+</html>

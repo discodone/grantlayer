@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ein GrantLayer-Log prüfen</title>
+<meta name="description" content="Alle GrantLayer-Anker im Cardano-Mainnet, was ein Anker beweist und was nicht, und eine Prüfung für exportierte Logs direkt im Browser.">
+<link rel="canonical" href="https://grantlayer.de/de/verify/">
+<link rel="alternate" hreflang="en" href="https://grantlayer.de/verify/">
+<link rel="alternate" hreflang="de" href="https://grantlayer.de/de/verify/">
+<link rel="alternate" hreflang="x-default" href="https://grantlayer.de/verify/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../../verify.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#ffb400" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
+  <nav aria-label="Hauptmenü"><a class="wide" href="../#how">So geht’s</a><a href="./" aria-current="page">Prüfen</a><a href="../docs/">Doku</a><a class="gh" href="https://github.com/discodone/grantlayer">GitHub</a><a href="../../verify/" hreflang="en" lang="en" aria-label="English">EN</a></nav>
+</div></header>
+
+<main>
+<section class="page blue">
+  <div class="wrap"><h1>Prüf ein Log gegen Cardano</h1>
+  <p class="lead">GrantLayer schreibt von Zeit zu Zeit den Hash des neuesten Log-Eintrags ins Cardano-Mainnet. Das nennt man Anker. Mit Log und Anker kann jeder erkennen, ob ein alter Eintrag verändert wurde.</p>
+</div></section>
+<div class="wrap">
+
+<section class="part" id="check">
+  <h2>Deinen Export prüfen</h2>
+  <label class="drop" id="drop"><input type="file" id="file" accept=".ndjson,.jsonl,.json,.txt"><b>Exportiertes Log auswählen</b>Eine .ndjson-Datei, ältester Eintrag zuerst. Sie bleibt auf deinem Gerät.</label>
+  <div class="out" id="out" hidden aria-live="polite"><strong id="head"></strong><span id="why"></span><span class="mono" id="hash"></span></div>
+  <p class="hint">So exportierst du dein Log in der richtigen Reihenfolge: <code>GET /v1/audit/export?order=anchor</code></p>
+  <div class="row" style="margin-top:20px"><button class="btn plain" id="sample" type="button">Mit den ersten sieben Einträgen von GrantLayer testen</button></div>
+</section>
+
+<section class="part">
+  <h2>Alle bisherigen Anker</h2>
+  <table><thead><tr><th>Abgedeckt</th><th>Gesetzt am</th><th>Block</th><th>Hash des neuesten Eintrags</th></tr></thead><tbody id="rows"><tr><td colspan="4">Liste wird geladen</td></tr></tbody></table>
+  <p class="hint" id="snapshot"></p>
+</section>
+
+<section class="part">
+  <h2>Was ein Anker beweist und was nicht</h2>
+  <div class="two">
+    <div><h3>Das beweist er</h3><ul>
+      <li>Zum Zeitpunkt des Blocks gab es ein Log mit genau so vielen Einträgen und diesem Hash.</li>
+      <li>Die Anker bilden eine wachsende Reihe. Jeder steht in einem Block, der sich nachträglich nicht ändern lässt.</li>
+    </ul></div>
+    <div><h3>Das beweist er nicht</h3><ul>
+      <li>Was in den Einträgen steht. Ein Anker enthält einen Hash, nicht das Log.</li>
+      <li>Dass die Einträge echte Ereignisse zeigen oder wer was getan hat. Ein Anker friert einen Stand ein, er bürgt nicht für ihn. Diese Seite belegt auch nicht, dass eine bestimmte Aktion erlaubt war.</li>
+      <li>Irgendetwas über Einträge nach dem neuesten Anker. Wer vollen Zugriff auf die Datenbank hat, könnte sie umschreiben, und das Log sähe trotzdem intakt aus, bis der nächste Anker sie abdeckt. Anker werden von Hand gesetzt, diese Lücke hat also keine feste Länge.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section class="part">
+  <h2>Es geht auch ohne diese Seite</h2>
+  <p style="margin-bottom:20px">Die Anker tragen das Cardano-Metadaten-Label 923350. Lesen kannst du sie über <a href="https://api.koios.rest">Koios</a>, einen öffentlichen Dienst ohne Anmeldung:</p>
+  <pre class="codebox"># alle Anker-Transaktionen auflisten
+curl "https://api.koios.rest/api/v1/tx_by_metalabel?_label=923350"
+
+# einen Anker lesen: h ist der Hash, s die Zahl der Einträge, t die Zeit
+curl -X POST https://api.koios.rest/api/v1/tx_metadata \
+  -H "content-type: application/json" \
+  -d '{"_tx_hashes": ["820b74da9a96072c055ac9f234cca88d1c6b0a29ec4a63270f78bff807e07c1a"]}'</pre>
+  <p style="margin-top:20px">Ohne diese Seite prüfst du ein Log mit <a href="https://github.com/discodone/grantlayer/blob/main/scripts/verify-anchor.py">verify-anchor.py</a>. Das Skript braucht nur Python, keinen GrantLayer-Code und keine Cardano-Bibliothek. Die ersten 29 Einträge des Produktiv-Logs liegen <a href="https://github.com/discodone/grantlayer/blob/main/backend/tests/fixtures/mainnet_anchor_chain_prefix.ndjson">im Repository</a> und decken die ersten vier Anker ab. Der Rest ist nicht öffentlich. Bei späteren Ankern kannst du also den Hash bestätigen, aber nicht die Einträge dahinter.</p>
+</section>
+</div></main>
+
+<footer><div class="wrap">
+  <span>GrantLayer, <span class="lic">Apache-2.0-Lizenz</span></span>
+  <ul><li><a href="../">Startseite</a></li><li><a href="../docs/">Doku</a></li><li><a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md">Sicherheit</a></li><li><a href="https://github.com/discodone/grantlayer">GitHub</a></li></ul>
+</div></footer>
+
+<script src="../../fold.js"></script>
+<script src="../../verify.js"></script>
+</body>
+</html>

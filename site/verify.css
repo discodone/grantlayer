@@ -1,0 +1,20 @@
+.drop{display:block;border:3px dashed var(--ink);border-radius:6px;padding:36px 28px;cursor:pointer;background:#eef3ff;color:var(--ink);font-size:18px}
+.drop:hover,.drop.over{border-color:var(--line);border-style:solid}
+.drop:focus-within{outline:3px solid var(--line);outline-offset:3px}
+.drop b{display:block;font-size:24px;letter-spacing:-.01em;margin-bottom:4px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.out{margin-top:16px;padding:24px 28px;border-radius:6px;color:#fff;background:var(--line)}
+.out.bad{background:var(--break)}.out.open{background:var(--ink)}
+.out[hidden]{display:none}
+.out strong{display:block;font-size:24px;line-height:1.2;margin-bottom:8px}
+.out .mono{display:block;margin-top:10px;overflow-wrap:anywhere}
+.hint{margin-top:14px;color:var(--soft);font-size:16px}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th{text-align:left;font-weight:700;color:var(--ink);border-bottom:3px solid var(--ink);padding:10px 16px 10px 0}
+td{padding:14px 16px 14px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+td.n{font-weight:800;color:var(--ink);font-size:20px;white-space:nowrap}
+td .mono{overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px}
+.two{margin-top:36px}.two h3{padding-bottom:12px;border-bottom:3px solid var(--ink)}
+.two li{padding:16px 0;border-bottom:1px solid var(--rule)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr);gap:36px}table,tbody,tr,td{display:block}thead{display:none}tr{padding:14px 0;border-bottom:1px solid var(--rule)}td{border:0;padding:2px 0}}
