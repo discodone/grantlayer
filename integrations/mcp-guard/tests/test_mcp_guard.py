@@ -29,6 +29,13 @@ def no(code):
     return {"approved": False, "result": "denied", "reasonCode": code, "auditEventId": "ev-1"}
 
 
+class FakeServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    # The default of 5 drops connections when 16 calls arrive at once. The
+    # kernel retries after a second, which the guard rightly treats as too slow.
+    request_queue_size = 128
+
+
 class FakeGrantLayer:
     """Answers /v1/challenges and /v1/exercise; tests replace the two hooks."""
 
@@ -62,8 +69,7 @@ class FakeGrantLayer:
             def log_message(self, *args):
                 pass
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.server.daemon_threads = True
+        self.server = FakeServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
 
@@ -166,7 +172,7 @@ def config(tmp_path, grantlayer):
         "keyFile": str(key_file),
         "subjectId": "agent-1",
         "role": "agent",
-        "timeoutSeconds": 1,
+        "timeoutSeconds": 5,  # roomy for busy machines; timeout tests set 1
         "tools": {
             "read_notes": {"action": "read", "resource": "notes"},
             "delete_notes": {"action": "delete", "resource": "notes"},
@@ -267,7 +273,8 @@ def test_grantlayer_down(start, grantlayer):
     assert b"tools/call" not in guard.received.read_bytes()
 
 
-def test_timeout_and_late_yes(start, grantlayer):
+def test_timeout_and_late_yes(start, grantlayer, config):
+    config["timeoutSeconds"] = 1
     def slow(body):
         time.sleep(1.5)
         return 200, YES
@@ -281,7 +288,8 @@ def test_timeout_and_late_yes(start, grantlayer):
     assert b"tools/call" not in guard.received.read_bytes()
 
 
-def test_time_limit_covers_both_requests_together(start, grantlayer):
+def test_time_limit_covers_both_requests_together(start, grantlayer, config):
+    config["timeoutSeconds"] = 1
     def slow(answer):
         def hook(body):
             time.sleep(0.7)
@@ -311,6 +319,7 @@ def test_answer_that_trickles_in_is_too_late(tmp_path, config, start):
         connection.close()
 
     with socket.create_server(("127.0.0.1", 0)) as listener:
+        config["timeoutSeconds"] = 1
         config["api"] = f"http://127.0.0.1:{listener.getsockname()[1]}"
         threading.Thread(target=serve, args=(listener,), daemon=True).start()
         guard = start()
