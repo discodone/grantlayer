@@ -1,0 +1,58 @@
+/* GrantLayer site. One thick line runs through the whole homepage; everything else stays quiet. */
+@font-face{font-family:Figtree;src:url(fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{
+  color-scheme:light;
+  --ink:#000;--text:#2b2f36;--soft:#5a616c;--paper:#fff;--rule:#d9dde3;
+  --line:#0a5cff;--break:#e01b14;--field:#ffb400;--good:#00804a;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Roboto Mono",monospace;
+  --gutter:72px;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:84px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--text);font:17px/1.55 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{color:var(--ink);margin:0;font-weight:800;line-height:1.06;letter-spacing:-.022em;text-wrap:balance}
+h1{font-size:clamp(38px,5.1vw,66px)}
+h2{font-size:clamp(30px,3.7vw,46px)}
+h3{font-size:22px;line-height:1.2;letter-spacing:-.01em}
+p{margin:0;max-width:62ch}
+a{color:inherit;text-decoration-thickness:1.5px;text-underline-offset:3px}
+a:hover{text-decoration-thickness:3px}
+:focus-visible{outline:3px solid var(--line);outline-offset:3px;border-radius:3px}
+code,pre,.mono{font-family:var(--mono);font-size:.88em}
+pre{margin:0;overflow-x:auto;line-height:1.6;tab-size:2}
+ul,ol{margin:0;padding:0;list-style:none}
+.wrap{max-width:1232px;margin:0 auto;padding:0 24px}
+
+/* header */
+.top{position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:2px solid var(--ink)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.brand svg{width:34px;height:20px;flex:none}
+.top nav{display:flex;gap:4px;align-items:center}
+.top nav a{font-weight:600;color:var(--ink);text-decoration:none;padding:12px;font-size:16px}
+.top nav a:hover,.top nav a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
+@media(max-width:640px){.top nav a{padding:12px 7px;font-size:15px}.top nav .wide{display:none}.brand{font-size:18px}.brand svg{width:28px}}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border:2px solid var(--ink);border-radius:999px;background:var(--ink);color:#fff;font:700 16px/1.2 Figtree,system-ui,sans-serif;text-decoration:none;cursor:pointer;text-align:center}
+.btn:hover{background:var(--line);border-color:var(--line)}
+.btn.plain{background:transparent;color:var(--ink)}
+.btn.plain:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+
+/* footer */
+footer{background:var(--paper);color:var(--text);padding:40px 0 56px;font-size:16px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between}
+footer ul{display:flex;flex-wrap:wrap;gap:4px 24px}
+footer a{display:inline-block;padding:8px 0}
+
+/* inner pages */
+.page{padding:72px 0 24px}
+.page h1{font-size:clamp(36px,4.6vw,56px);max-width:18ch}
+.page .lead{font-size:20px;margin-top:20px}
+.part{padding:40px 0}
+.part h2{font-size:clamp(26px,3vw,36px);margin-bottom:20px}
+.codebox{background:var(--ink);color:#fff;padding:22px 24px;border-radius:6px;font-size:15px}
+
+@media(max-width:640px){body{font-size:16px}.wrap{padding:0 18px}.page{padding-top:48px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}

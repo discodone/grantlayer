@@ -3,168 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrantLayer — Documentation</title>
-<meta name="description" content="Documentation for GrantLayer: getting started, self-hosting, architecture, authentication, the API contract, and the Python and TypeScript SDKs.">
-<meta name="color-scheme" content="light">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0d12'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M16 6l8 4-8 4-8-4 8-4z'/%3E%3Cpath d='M8 16l8 4 8-4' stroke='%23a5b4fc'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<title>GrantLayer documentation</title>
+<meta name="description" content="Start GrantLayer, connect an agent, use the API, and run it on your own server.">
+<link rel="canonical" href="https://grantlayer.de/docs/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
 <style>
-:root{
-  --bg:#fff;--bg-soft:#f7f8fa;--bg-ink:#0b0d12;--ink:#0b0d12;--ink-2:#3a414e;--muted:#6b7280;
-  --line:rgba(11,13,18,.09);--line-2:rgba(11,13,18,.14);--accent:#4f46e5;--accent-ink:#4338ca;--accent-soft:#eef0fe;
-  --shadow-sm:0 1px 2px rgba(11,13,18,.04),0 1px 1px rgba(11,13,18,.03);
-  --shadow-md:0 10px 30px -12px rgba(11,13,18,.18),0 4px 10px -6px rgba(11,13,18,.08);
-  --radius:14px;--maxw:1000px;
-  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
-}
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-body{font-family:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink-2);line-height:1.6;font-size:16px;-webkit-font-smoothing:antialiased}
-h1,h2,h3{color:var(--ink);line-height:1.15;letter-spacing:-.02em;font-weight:700}
-a{color:inherit;text-decoration:none}
-::selection{background:var(--accent-soft);color:var(--accent-ink)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
-.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
-.kicker{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-ink);margin-bottom:14px}
-
-header.site{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid var(--line)}
-.nav{display:flex;align-items:center;justify-content:space-between;height:64px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);font-size:17px;letter-spacing:-.02em}
-.nav-links{display:flex;align-items:center;gap:28px}
-.nav-links a{font-size:14.5px;font-weight:500;color:var(--ink-2);transition:color .15s}
-.nav-links a:hover{color:var(--ink)}
-@media (max-width:600px){.nav-links a.hide-sm{display:none}}
-
-.hero{padding:72px 0 28px}
-@media (max-width:600px){.hero{padding:48px 0 20px}}
-.hero h1{font-size:46px;font-weight:800;letter-spacing:-.035em;margin-bottom:16px}
-@media (max-width:600px){.hero h1{font-size:34px}}
-.hero p{font-size:19px;color:var(--ink-2);max-width:60ch}
-
-section.docs{padding:34px 0 56px}
-.group{margin-bottom:44px}
-.group h2{font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
-@media (max-width:680px){.cards{grid-template-columns:1fr}}
-.doc{display:flex;gap:15px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;transition:transform .16s ease,border-color .16s,box-shadow .16s}
-.doc:hover{transform:translateY(-2px);border-color:var(--line-2);box-shadow:var(--shadow-md)}
-.doc .ic{width:36px;height:36px;flex:0 0 36px;border-radius:9px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center}
-.doc .ic svg{width:19px;height:19px;stroke:var(--accent-ink);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.doc .b h3{font-size:16px;font-weight:650;color:var(--ink);margin-bottom:4px;display:flex;align-items:center;gap:7px}
-.doc .b h3 .arr{color:var(--muted);transition:transform .16s,color .16s}
-.doc:hover .b h3 .arr{transform:translateX(3px);color:var(--accent-ink)}
-.doc .b p{font-size:14px;color:var(--muted);line-height:1.55}
-
-footer{border-top:1px solid var(--line);padding:40px 0;color:var(--muted);font-size:13.5px}
-.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
-.foot .lic{font-family:var(--mono);font-size:12.5px}
-.foot a{color:var(--muted)}.foot a:hover{color:var(--ink)}
+.group{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:16px 48px;padding:40px 0;border-top:3px solid var(--ink)}
+.group h2{font-size:28px}
+.group a{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:2px 32px;padding:16px 0;border-bottom:1px solid var(--rule);text-decoration:none}
+.group li:first-child a{padding-top:5px}.group h2{line-height:1.1}
+.group b{color:var(--ink);font-size:19px;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
+.group a:hover b{color:var(--line);text-decoration-thickness:3px}
+@media(max-width:760px){.group{grid-template-columns:minmax(0,1fr)}.group a{grid-template-columns:minmax(0,1fr)}.group li:first-child a{padding-top:12px}}
 </style>
 </head>
 <body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#0a5cff" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
+  <nav aria-label="Main"><a class="wide" href="../#how">How it works</a><a href="../verify/">Verify</a><a href="./" aria-current="page">Docs</a><a href="https://github.com/discodone/grantlayer">GitHub</a></nav>
+</div></header>
 
-<header class="site">
-  <div class="wrap nav">
-    <a class="brand" href="./index.html" aria-label="GrantLayer home">
-      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b0d12"></rect><g fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M16 6l8 4-8 4-8-4 8-4z"></path><path d="M8 16l8 4 8-4" stroke="#a5b4fc"></path></g></svg>
-      GrantLayer
-    </a>
-    <nav class="nav-links" aria-label="Primary">
-      <a class="hide-sm" href="../">Home</a>
-      <a class="hide-sm" href="../verify/">Verify</a>
-      <a class="hide-sm" href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml">OpenAPI</a>
-      <a href="https://github.com/discodone/grantlayer">GitHub</a>
-    </nav>
-  </div>
-</header>
-
-<main>
-<section class="wrap hero">
-  <div class="kicker">Documentation</div>
-  <h1>Build, run, and operate GrantLayer.</h1>
-  <p>Everything you need to self-host the service, integrate over the API, and understand how isolation and the audit chain work. Source of truth is the repository — these pages link straight to it.</p>
+<main class="wrap">
+<section class="page" style="padding-bottom:56px">
+  <h1>Documentation</h1>
+  <p class="lead">The documents live in the repository, next to the code they describe. New here? Start with the quickstart.</p>
+  <div class="row" style="margin-top:28px"><a class="btn" href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md">Open the quickstart</a></div>
 </section>
-
-<section class="wrap docs">
-
-  <div class="group">
-    <h2>Getting started</h2>
-    <div class="cards">
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/getting-started.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg></span>
-        <span class="b"><h3>Getting started <span class="arr">→</span></h3><p>Install dependencies, run the stack, and issue your first grant.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/ten_minute_quickstart.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-        <span class="b"><h3>Ten-minute quickstart <span class="arr">→</span></h3><p>The fastest path from clone to a working API on localhost.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/self-hosting.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>
-        <span class="b"><h3>Self-hosting <span class="arr">→</span></h3><p>Docker Compose, environment configuration, and production notes.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/tree/main/deploy/helm/grantlayer">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span>
-        <span class="b"><h3>Kubernetes (Helm) <span class="arr">→</span></h3><p>Deploy the API and worker with the bundled Helm chart.</p></span>
-      </a>
-    </div>
-  </div>
-
-  <div class="group">
-    <h2>Concepts &amp; architecture</h2>
-    <div class="cards">
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/architecture.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 7.5l9-4.5 9 4.5M3 7.5v9l9 4.5 9-4.5v-9"/></svg></span>
-        <span class="b"><h3>Architecture <span class="arr">→</span></h3><p>Async FastAPI, repository and service layers, and data flow.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/authentication.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.2"/><path d="M11 12h9M17 12v3.5M20 12v3"/></svg></span>
-        <span class="b"><h3>Authentication <span class="arr">→</span></h3><p>JWT, OIDC SSO, API keys, and scope enforcement.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/data_governance_audit_operations.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-        <span class="b"><h3>Audit &amp; governance <span class="arr">→</span></h3><p>The hash-chained audit log, immutability, and GDPR operations.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/admin_operator_tenant_control_plane.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg></span>
-        <span class="b"><h3>Tenancy &amp; control plane <span class="arr">→</span></h3><p>Multi-tenant isolation and the admin/operator control plane.</p></span>
-      </a>
-    </div>
-  </div>
-
-  <div class="group">
-    <h2>API &amp; SDKs</h2>
-    <div class="cards">
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M8 6L3 12l5 6M16 6l5 6-5 6"/></svg></span>
-        <span class="b"><h3>OpenAPI contract <span class="arr">→</span></h3><p>The full versioned REST surface, machine-readable.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/tree/main/sdk">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M8 6L3 12l5 6M16 6l5 6-5 6"/></svg></span>
-        <span class="b"><h3>Python SDK <span class="arr">→</span></h3><p>Typed client over httpx, sync and async — on PyPI as <code>grantlayer</code>.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/tree/main/sdk-js">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M8 6L3 12l5 6M16 6l5 6-5 6"/></svg></span>
-        <span class="b"><h3>TypeScript SDK <span class="arr">→</span></h3><p>Typed client with ESM and CJS builds — built from source in the repo, not yet on npm.</p></span>
-      </a>
-      <a class="doc" href="https://github.com/discodone/grantlayer/blob/main/docs/integrator_quickstart.md">
-        <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 8-8"/><path d="M4 12l3-2M4 12l2 3"/><circle cx="18" cy="6" r="2"/></svg></span>
-        <span class="b"><h3>Integrator quickstart <span class="arr">→</span></h3><p>Wire grants, webhooks, and policy into your own system.</p></span>
-      </a>
-    </div>
-  </div>
-
-</section>
+<section class="group"><h2>Start</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md"><b>Quickstart</b><span>Start the stack, create a token and your first permission.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/getting-started.md"><b>Getting started</b><span>The same path in smaller steps, with the background.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/integrator_quickstart.md"><b>Connect your agent</b><span>Ask for permission from your own code.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/integrations/claude-code-hook"><b>Record what Claude Code does</b><span>A hook that writes every tool call to the log and never blocks one.</span></a></li>
+</ul></section>
+<section class="group"><h2>Understand</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/architecture.md"><b>Architecture</b><span>The parts, how a request travels, and what is stored where.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/SPECIFICATION.md"><b>Log and anchor format</b><span>The exact bytes behind every hash, with a worked example from mainnet.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/security_boundaries.md"><b>Security boundaries</b><span>What GrantLayer protects against, and what it leaves to you.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/admin_operator_tenant_control_plane.md"><b>Workspaces and operators</b><span>How tenants are kept apart and who may administer them.</span></a></li>
+</ul></section>
+<section class="group"><h2>Use the API</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml"><b>OpenAPI file</b><span>Every endpoint, field and error, ready for your tools.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/authentication.md"><b>Sign-in and API keys</b><span>Tokens, OpenID Connect, keys and their scopes.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/sdk"><b>Python client</b><span>On PyPI: pip install grantlayer</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/sdk-js"><b>TypeScript client</b><span>Built from the repository, not on npm yet.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/webhooks.md"><b>Webhooks</b><span>Events, retries and how to check the signature.</span></a></li>
+</ul></section>
+<section class="group"><h2>Run it</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/self-hosting.md"><b>Self-hosting</b><span>Settings, secrets and certificates for real use.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/deploy/helm/grantlayer"><b>Helm chart</b><span>Run the API and the worker on Kubernetes.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/data_governance_audit_operations.md"><b>Audit and data protection</b><span>Retention, export and erasure in daily operation.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md"><b>Report a vulnerability</b><span>How to reach me privately, and what to expect.</span></a></li>
+</ul></section>
 </main>
 
-<footer>
-  <div class="wrap foot">
-    <span>© <span id="year">2026</span> GrantLayer · <a href="../">grantlayer.de</a></span>
-    <span class="lic">Apache 2.0 License</span>
-  </div>
-</footer>
-<script>document.getElementById('year').textContent=new Date().getFullYear();</script>
+<footer><div class="wrap">
+  <span>GrantLayer, <span class="lic">Apache 2.0 License</span></span>
+  <ul><li><a href="../">Home</a></li><li><a href="../verify/">Verify</a></li><li><a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md">Security</a></li><li><a href="https://github.com/discodone/grantlayer">GitHub</a></li></ul>
+</div></footer>
 </body>
 </html>

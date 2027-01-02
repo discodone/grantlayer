@@ -3,653 +3,319 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrantLayer — Open-source access-grant infrastructure</title>
-<meta name="description" content="GrantLayer is an open-source, multi-tenant system for issuing time-boxed access grants, enforcing policy, and recording every decision in a cryptographically verifiable audit trail. FastAPI · PostgreSQL · Redis. Self-hosted.">
-<meta name="color-scheme" content="light">
-
+<title>GrantLayer: signed permissions and a checkable log for AI agents</title>
+<meta name="description" content="GrantLayer gives AI agents signed permissions with an end date, checks every action against them, and records each answer in a log that can be checked without trusting us. Open source and self-hosted.">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://grantlayer.de/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="GrantLayer — Open-source access-grant infrastructure">
-<meta property="og:description" content="Issue, enforce, and audit fine-grained access grants — with a cryptographically verifiable audit trail. Open source and self-hostable.">
-<meta property="og:url" content="https://grantlayer.de">
-
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0d12'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M16 6l8 4-8 4-8-4 8-4z'/%3E%3Cpath d='M8 16l8 4 8-4' stroke='%23a5b4fc'/%3E%3C/g%3E%3C/svg%3E">
-
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
+<meta property="og:title" content="Let AI agents act. Keep proof of what they did.">
+<meta property="og:description" content="Signed permissions with an end date, and a log you can check yourself. Open source and self-hosted.">
+<meta property="og:url" content="https://grantlayer.de/">
+<meta property="og:image" content="https://grantlayer.de/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
 <style>
-:root{
-  --bg:#ffffff;
-  --bg-soft:#f7f8fa;
-  --bg-ink:#0b0d12;
-  --ink:#0b0d12;
-  --ink-2:#3a414e;
-  --muted:#6b7280;
-  --line:rgba(11,13,18,.09);
-  --line-2:rgba(11,13,18,.14);
-  --accent:#4f46e5;
-  --accent-ink:#4338ca;
-  --accent-soft:#eef0fe;
-  --ok:#15803d;
-  --shadow-sm:0 1px 2px rgba(11,13,18,.04), 0 1px 1px rgba(11,13,18,.03);
-  --shadow-md:0 10px 30px -12px rgba(11,13,18,.18), 0 4px 10px -6px rgba(11,13,18,.08);
-  --radius:14px;
-  --radius-sm:10px;
-  --maxw:1120px;
-  --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono","Roboto Mono",Menlo,Consolas,monospace;
-}
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation-duration:.001ms!important;transition-duration:.001ms!important}}
-body{
-  font-family:"Inter",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
-  background:var(--bg);color:var(--ink-2);
-  line-height:1.6;font-size:16px;
-  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
-  font-feature-settings:"cv11","ss01";
-}
-h1,h2,h3,h4{color:var(--ink);line-height:1.12;letter-spacing:-.02em;font-weight:700}
-a{color:inherit;text-decoration:none}
-::selection{background:var(--accent-soft);color:var(--accent-ink)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
-
-.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
-.section{padding:96px 0}
-@media (max-width:760px){.section{padding:64px 0}}
-.soft{background:var(--bg-soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-
-.eyebrow{
-  display:inline-flex;align-items:center;gap:8px;
-  font-size:13px;font-weight:600;letter-spacing:.01em;color:var(--muted);
-}
-.eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
-.kicker{
-  font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
-  color:var(--accent-ink);margin-bottom:16px;
-}
-.lede{font-size:19px;color:var(--ink-2);max-width:62ch}
-
-/* ---------- header ---------- */
-header.site{
-  position:sticky;top:0;z-index:50;
-  background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(14px);
-  -webkit-backdrop-filter:saturate(180%) blur(14px);
-  border-bottom:1px solid transparent;transition:border-color .2s,box-shadow .2s;
-}
-header.site.scrolled{border-bottom:1px solid var(--line);box-shadow:var(--shadow-sm)}
-.nav{display:flex;align-items:center;justify-content:space-between;height:64px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);letter-spacing:-.02em;font-size:17px}
-.brand svg{display:block}
-.nav-links{display:flex;align-items:center;gap:30px}
-.nav-links a.navlink{font-size:14.5px;font-weight:500;color:var(--ink-2);transition:color .15s}
-.nav-links a.navlink:hover{color:var(--ink)}
-@media (max-width:720px){.nav-links a.navlink{display:none}}
-
-.btn{
-  display:inline-flex;align-items:center;gap:8px;justify-content:center;
-  font-size:14.5px;font-weight:600;border-radius:10px;cursor:pointer;
-  padding:10px 16px;transition:transform .12s ease,background .15s,border-color .15s,box-shadow .15s;
-  border:1px solid transparent;white-space:nowrap;
-}
-.btn:active{transform:translateY(1px)}
-.btn-primary{background:var(--bg-ink);color:#fff;box-shadow:var(--shadow-sm)}
-.btn-primary:hover{background:#1c2230}
-.btn-ghost{background:#fff;color:var(--ink);border-color:var(--line-2);box-shadow:var(--shadow-sm)}
-.btn-ghost:hover{border-color:var(--ink);}
-.btn-sm{padding:8px 13px;font-size:14px}
-.btn svg{width:16px;height:16px}
-
-/* ---------- hero ---------- */
-.hero{padding:84px 0 72px}
-@media (max-width:760px){.hero{padding:52px 0 44px}}
-.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
-@media (max-width:920px){.hero-grid{grid-template-columns:1fr;gap:40px}}
-.hero h1{font-size:54px;font-weight:800;letter-spacing:-.035em;margin:20px 0}
-@media (max-width:920px){.hero h1{font-size:44px}}
-@media (max-width:480px){.hero h1{font-size:35px}}
-.hero .lede{font-size:20px}
-.hero-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
-.hero-meta{margin-top:28px;font-size:13.5px;color:var(--muted)}
-.hero-meta code{font-family:var(--mono);color:var(--ink-2)}
-
-/* code window */
-.window{
-  background:#0c0e14;border:1px solid #1c2030;border-radius:var(--radius);
-  box-shadow:var(--shadow-md);overflow:hidden;
-}
-.window-bar{display:flex;align-items:center;gap:7px;padding:13px 16px;border-bottom:1px solid #181c2a;background:#0e111a}
-.window-bar .d{width:11px;height:11px;border-radius:50%;background:#2a2f40}
-.window-bar .ttl{margin-left:10px;font-family:var(--mono);font-size:12px;color:#6b7488}
-.code{
-  font-family:var(--mono);font-size:13.5px;line-height:1.75;color:#cdd3e1;
-  padding:20px;overflow-x:auto;white-space:pre;
-}
-.code .c{color:#5b6478}            /* comment */
-.code .k{color:#c4b5fd}            /* keyword */
-.code .s{color:#86efac}            /* string */
-.code .f{color:#93c5fd}            /* fn / attr */
-.code .p{color:#7d8597}           /* punctuation/dim */
-
-
-/* ---------- section heads ---------- */
-.shead{max-width:64ch;margin-bottom:48px}
-.shead h2{font-size:36px;font-weight:800;letter-spacing:-.03em;margin-bottom:14px}
-@media (max-width:480px){.shead h2{font-size:29px}}
-.shead p{font-size:18px;color:var(--ink-2)}
-
-/* ---------- capability grid ---------- */
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-@media (max-width:880px){.grid{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:560px){.grid{grid-template-columns:1fr}}
-.card{
-  background:#fff;border:1px solid var(--line);border-radius:var(--radius);
-  padding:26px;transition:transform .18s ease,border-color .18s,box-shadow .18s;
-}
-.card:hover{transform:translateY(-3px);border-color:var(--line-2);box-shadow:var(--shadow-md)}
-.card .ic{
-  width:38px;height:38px;border-radius:10px;background:var(--accent-soft);
-  display:flex;align-items:center;justify-content:center;margin-bottom:16px;
-}
-.card .ic svg{width:20px;height:20px;stroke:var(--accent-ink);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.card h3{font-size:17px;font-weight:650;margin-bottom:7px}
-.card p{font-size:14.5px;color:var(--muted);line-height:1.62}
-
-/* secondary capability chips */
-.more{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
-.chip{
-  display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink-2);
-  background:#fff;border:1px solid var(--line);border-radius:999px;padding:8px 14px;
-}
-.chip .tk{width:5px;height:5px;border-radius:50%;background:var(--accent)}
-
-/* ---------- audit chain ---------- */
-.chain-wrap{display:grid;grid-template-columns:.92fr 1.08fr;gap:48px;align-items:center}
-@media (max-width:880px){.chain-wrap{grid-template-columns:1fr;gap:36px}}
-.chain{display:flex;flex-direction:column;gap:14px}
-.block{
-  position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;
-  padding:14px 16px;font-family:var(--mono);box-shadow:var(--shadow-sm);
-  transition:border-color .18s,box-shadow .18s,transform .18s;
-}
-.block:hover{border-color:var(--accent);box-shadow:0 8px 24px -14px rgba(79,70,229,.5);transform:translateX(3px)}
-.block .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
-.block .idx{font-size:12px;font-weight:700;color:var(--ink);letter-spacing:.02em}
-.block .ev{font-size:11.5px;color:var(--muted)}
-.block .row{font-size:11.5px;line-height:1.7;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.block .lab{color:var(--muted)}
-.block .hsh{color:var(--accent-ink)}
-.block.tampered{border-color:#ef4444;box-shadow:0 8px 24px -14px rgba(239,68,68,.45)}
-.block.tampered .hsh{color:#dc2626}
-.block .link{position:absolute;left:26px;bottom:-14px;height:14px;width:1px;background:var(--line-2)}
-.block:last-child .link{display:none}
-.verify{
-  margin-top:18px;display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);
-  font-size:12.5px;color:var(--ok);font-weight:600;
-}
-.verify .tampered-msg{color:#dc2626;display:none}
-.chain.broken .verify .ok-msg{display:none}
-.chain.broken .verify .tampered-msg{display:inline}
-.chain-actions{margin-top:18px}
-.tlink{font-size:13px;font-weight:600;color:var(--accent-ink);cursor:pointer;border:0;background:none;font-family:inherit;padding:0;border-bottom:1px solid transparent;transition:border-color .15s}
-.tlink:hover{border-color:var(--accent-ink)}
-
-/* ---------- stack strip ---------- */
-.stack{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
-.stack .s{display:inline-flex;align-items:center;gap:10px;font-weight:600;color:var(--ink);font-size:15px;
-  border:1px solid var(--line);border-radius:10px;padding:11px 16px;background:#fff;box-shadow:var(--shadow-sm)}
-.stack .s small{color:var(--muted);font-weight:500;font-size:12.5px}
-
-/* ---------- split (self-host / sdk) ---------- */
-.split{display:grid;grid-template-columns:.9fr 1.1fr;gap:48px;align-items:center}
-@media (max-width:880px){.split{grid-template-columns:1fr;gap:32px}}
-.split.rev .txt{order:2}
-@media (max-width:880px){.split.rev .txt{order:0}}
-.txt h2{font-size:32px;font-weight:800;letter-spacing:-.03em;margin-bottom:14px}
-@media (max-width:480px){.txt h2{font-size:26px}}
-.txt p{font-size:17px;color:var(--ink-2);margin-bottom:18px}
-.linklist{display:flex;flex-direction:column;gap:11px;margin-top:8px}
-.linklist a{display:inline-flex;align-items:center;gap:9px;font-size:15px;font-weight:600;color:var(--ink);width:fit-content;border-bottom:1px solid transparent;transition:border-color .15s,color .15s}
-.linklist a:hover{color:var(--accent-ink);border-color:var(--accent)}
-.linklist a svg{width:15px;height:15px;stroke:var(--accent);fill:none;stroke-width:2}
-
-.copybtn{position:absolute;top:11px;right:12px;font-family:var(--mono);font-size:11px;color:#8a92a6;
-  background:#161a26;border:1px solid #232838;border-radius:7px;padding:5px 9px;cursor:pointer;transition:color .15s,border-color .15s}
-.copybtn:hover{color:#cdd3e1;border-color:#39405a}
-.window{position:relative}
-
-/* ---------- build note ---------- */
-.note{
-  border:1px solid var(--line);border-left:3px solid var(--accent);
-  background:var(--bg-soft);border-radius:12px;padding:26px 28px;max-width:760px;
-}
-.note h3{font-size:16px;font-weight:700;margin-bottom:9px;letter-spacing:-.01em}
-.note p{font-size:15px;color:var(--ink-2)}
-.note p+p{margin-top:10px}
-
-/* ---------- CTA band ---------- */
-.cta{background:var(--bg-ink);border-radius:20px;padding:56px;text-align:center;box-shadow:var(--shadow-md)}
-@media (max-width:560px){.cta{padding:40px 24px}}
-.cta h2{color:#fff;font-size:34px;font-weight:800;letter-spacing:-.03em;margin-bottom:12px}
-@media (max-width:480px){.cta h2{font-size:27px}}
-.cta p{color:#aab2c5;font-size:17px;max-width:48ch;margin:0 auto 28px}
-.cta .btn-primary{background:#fff;color:var(--bg-ink)}
-.cta .btn-primary:hover{background:#e7e9ef}
-.cta .btn-ghost{background:transparent;color:#fff;border-color:#2c3346}
-.cta .btn-ghost:hover{border-color:#5b6478}
-.cta-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-
-/* ---------- footer ---------- */
-footer{border-top:1px solid var(--line);padding:56px 0 64px;color:var(--muted)}
-.foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:32px}
-@media (max-width:720px){.foot-grid{grid-template-columns:1fr 1fr}}
-.foot-grid h4{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin-bottom:14px}
-.foot-grid a{display:block;font-size:14.5px;color:var(--muted);margin-bottom:10px;transition:color .15s;width:fit-content}
-.foot-grid a:hover{color:var(--ink)}
-.foot-about p{font-size:14px;color:var(--muted);max-width:34ch;margin-top:14px}
-.foot-bottom{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
-  margin-top:44px;padding-top:24px;border-top:1px solid var(--line);font-size:13.5px}
-.foot-bottom .lic{font-family:var(--mono);font-size:12.5px}
+main{position:relative}
+#line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#line path{fill:none;stroke:var(--line);stroke-width:12;stroke-linejoin:round}
+#line .cut{stroke:var(--break)}
+.in{position:relative;z-index:1}
+.stop{display:block;width:26px;height:26px;border:5px solid var(--ink);border-radius:50%;background:#fff;position:relative;z-index:2}
+.cutoff .stop,.stop.cutoff{border-color:var(--break)}
+section{padding:104px 0}
+section .text{margin-top:20px;font-size:19px}
+@media(max-width:900px){:root{--gutter:50px}section{padding:72px 0}section .text{font-size:18px}#line path{stroke-width:9}.stop{width:22px;height:22px;border-width:4px}}
 </style>
 </head>
 <body>
 
-<!-- ===================== HEADER ===================== -->
-<header class="site" id="site-header">
-  <div class="wrap nav">
-    <a class="brand" href="#top" aria-label="GrantLayer home">
-      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0b0d12"></rect>
-        <g fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
-          <path d="M16 6l8 4-8 4-8-4 8-4z"></path>
-          <path d="M8 16l8 4 8-4" stroke="#a5b4fc"></path>
-        </g>
-      </svg>
-      GrantLayer
-    </a>
-    <nav class="nav-links" aria-label="Primary">
-      <a class="navlink" href="#capabilities">Capabilities</a>
-      <a class="navlink" href="#audit">Audit chain</a>
-      <a class="navlink" href="#self-host">Self-host</a>
-      <a class="navlink" href="verify/">Verify</a>
-      <a class="navlink" href="docs/">Docs</a>
-      <a class="btn btn-ghost btn-sm" href="https://github.com/discodone/grantlayer">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.55-1.14-4.55-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.34 9.34 0 0112 6.84c.85 0 1.71.12 2.51.34 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.02 10.02 0 0022 12.25C22 6.58 17.52 2 12 2z"></path></svg>
-        GitHub
-      </a>
-    </nav>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#0a5cff" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
+  <nav aria-label="Main">
+    <a class="wide" href="#how">How it works</a>
+    <a href="verify/">Verify</a>
+    <a href="docs/">Docs</a>
+    <a href="https://github.com/discodone/grantlayer">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<svg id="line" aria-hidden="true"><path id="whole"/><path id="cut" class="cut"/></svg>
+
+<style>
+.hero{padding:64px 0 120px}
+.hero .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:72px;align-items:start}
+.pitch{position:sticky;top:128px}
+.pitch p{margin:24px 0 32px;font-size:20px;max-width:34em}
+.pitch small{display:block;margin-top:24px;font-size:16px;color:var(--soft)}
+.log h2{font-size:22px;letter-spacing:-.01em;line-height:1.2;padding-left:var(--gutter)}
+.log>p{padding-left:var(--gutter);margin:8px 0 20px;color:var(--soft);font-size:16px}
+.entry{display:grid;grid-template-columns:var(--gutter) minmax(0,1fr)}
+.entry>.stop{margin-top:15px}
+.entry button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;width:100%;min-height:56px;padding:8px 0;border:0;background:none;font:inherit;text-align:left;color:var(--ink);cursor:pointer;align-items:baseline}
+.entry button:hover b{text-decoration:underline;text-decoration-thickness:2px}
+.entry b{font-weight:600;font-size:17px;line-height:1.3}
+.entry .mono{font-size:14px;color:var(--soft)}
+.entry .hash{grid-column:1/-1}
+.cutoff .hash{color:var(--break)}
+.edit{padding:4px 0 20px}
+.edit[hidden]{display:none}
+.edit label{display:block;font-weight:600;font-size:15px;margin-bottom:6px;color:var(--ink)}
+.edit input{width:100%;min-height:48px;border:2px solid var(--ink);border-radius:4px;padding:0 12px;font:16px var(--mono);background:#fff;color:var(--ink)}
+.edit pre{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;color:var(--soft);max-height:190px;overflow-y:auto}
+.verdict{margin:12px 0 0 var(--gutter);background:var(--line);color:#fff;padding:24px 26px 26px;border-radius:6px}
+.verdict.bad{background:var(--break)}
+.verdict strong{display:block;font-size:26px;line-height:1.15;letter-spacing:-.015em}
+.verdict dl{margin:18px 0 0;display:grid;gap:10px}
+.verdict dt{font-size:15px}
+.verdict dd{margin:0;font:14px/1.45 var(--mono);overflow-wrap:anywhere}
+.demo-actions{margin:16px 0 0 var(--gutter)}
+.demo-actions p{margin-top:12px;font-size:15px;color:var(--soft)}
+@media(max-width:900px){.hero{padding:40px 0 24px}.hero .in{grid-template-columns:minmax(0,1fr);gap:48px}.pitch{position:static}.pitch p{font-size:18px;margin:18px 0 24px}.verdict{padding:20px}.verdict strong{font-size:22px}.entry>.stop{margin-top:17px}}
+</style>
+<div class="hero"><div class="wrap in">
+  <div class="pitch">
+    <h1>Let AI agents act. Keep proof of what they did.</h1>
+    <p>GrantLayer gives each agent a signed permission with an end date, checks every action against it, and records the answer in a log you can check without trusting whoever runs it.</p>
+    <div class="row">
+      <a class="btn" href="#run">Run it yourself</a>
+      <a class="btn plain" href="https://github.com/discodone/grantlayer">Read the code</a>
+    </div>
+    <small>Open source, self-hosted, in developer preview.</small>
   </div>
-</header>
 
-<main id="top">
-
-<!-- ===================== HERO ===================== -->
-<section class="wrap hero">
-  <div class="hero-grid">
-    <div>
-      <span class="eyebrow"><span class="dot"></span>Open source · Self-hostable</span>
-      <h1>Access grants, built like infrastructure.</h1>
-      <p class="lede">
-        GrantLayer is an open-source, multi-tenant system for issuing time-boxed
-        access grants, enforcing them through a policy engine, and recording every
-        decision in a cryptographically verifiable audit trail.
-      </p>
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="#self-host">Get started</a>
-        <a class="btn btn-ghost" href="https://github.com/discodone/grantlayer">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.55-1.14-4.55-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.34 9.34 0 0112 6.84c.85 0 1.71.12 2.51.34 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.02 10.02 0 0022 12.25C22 6.58 17.52 2 12 2z"></path></svg>
-          View source
-        </a>
-      </div>
-      <p class="hero-meta">Apache-2.0 licensed · <code>FastAPI</code> · <code>SQLAlchemy</code> · <code>PostgreSQL</code> · <code>Redis</code></p>
+  <div class="log" id="demo">
+    <h2>GrantLayer’s own log, checked in your browser</h2>
+    <p>The first seven entries from its production server, 18 July 2026. Open one and change it.</p>
+    <ol id="entries"></ol>
+    <div class="verdict" id="verdict" aria-live="polite">
+      <strong id="said">Checking seven entries</strong>
+      <dl>
+        <div><dt>Your browser computed</dt><dd id="mine">…</dd></div>
+        <div><dt>Published for Cardano block 13,694,777</dt><dd id="theirs">9c00b97663d46445b02058bb56bf8fd18997c30a457628be00061f3096d00969</dd></div>
+      </dl>
     </div>
-
-    <div class="window" aria-hidden="true">
-      <div class="window-bar">
-        <span class="d"></span><span class="d"></span><span class="d"></span>
-        <span class="ttl">issue_grant.py</span>
+    <div class="demo-actions">
+      <div class="row">
+        <button class="btn" id="tamper" type="button">Change entry 4</button>
+        <a class="btn plain" href="https://cardanoscan.io/transaction/820b74da9a96072c055ac9f234cca88d1c6b0a29ec4a63270f78bff807e07c1a?tab=metadata">See the hash on Cardano</a>
       </div>
-<pre class="code"><span class="k">import</span> os
-
-<span class="k">from</span> grantlayer <span class="k">import</span> GrantLayerClient
-
-gl <span class="p">=</span> <span class="f">GrantLayerClient</span>(<span class="s">"http://localhost:8765"</span>)
-
-<span class="c"># local quickstart: any operator id + the admin token from .env</span>
-gl.<span class="f">authenticate</span>(<span class="s">"dev"</span>, os.environ[<span class="s">"GRANTLAYER_ADMIN_TOKEN"</span>])
-
-<span class="c"># issue a time-boxed, signed grant</span>
-grant <span class="p">=</span> gl.<span class="f">create_grant</span>(
-    <span class="f">subjectId</span><span class="p">=</span><span class="s">"agent-7"</span>,
-    <span class="f">role</span><span class="p">=</span><span class="s">"operator"</span>,
-    <span class="f">action</span><span class="p">=</span><span class="s">"deploy"</span>,
-    <span class="f">resource</span><span class="p">=</span><span class="s">"service:payments"</span>,
-    <span class="f">validFrom</span><span class="p">=</span><span class="s">"2026-01-01T00:00:00Z"</span>,
-    <span class="f">validUntil</span><span class="p">=</span><span class="s">"2026-12-31T00:00:00Z"</span>,
-    <span class="f">createdBy</span><span class="p">=</span><span class="s">"dev"</span>,
-    <span class="f">reason</span><span class="p">=</span><span class="s">"scheduled release"</span>,
-)
-
-<span class="k">print</span>(grant[<span class="s">"id"</span>], grant[<span class="s">"signaturePresent"</span>])   <span class="c"># 04bd407d-… True</span></pre>
+      <p>The check runs on your device. Nothing you type is sent anywhere.</p>
     </div>
+    <noscript><p>This check needs JavaScript. You can run the same check with <a href="https://github.com/discodone/grantlayer/blob/main/scripts/verify-anchor.py">verify-anchor.py</a>.</p></noscript>
   </div>
-</section>
+</div></div>
 
-<!-- ===================== CAPABILITIES ===================== -->
-<section class="section soft" id="capabilities">
-  <div class="wrap">
-    <div class="shead">
-      <div class="kicker">Capabilities</div>
-      <h2>Everything you need to run access grants in production.</h2>
-      <p>Each of these is shipped and tested today — not a roadmap. Authentication, policy, isolation, and audit are built in, not bolted on.</p>
-    </div>
-
-    <div class="grid">
-      <article class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
-        <h3>Verifiable audit chain</h3>
-        <p>Every event is hash-chained to the one before it. Tampering breaks the chain, and verification is a single pass over the log.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
-        <h3>Structural multi-tenancy</h3>
-        <p>Tenant and workspace boundaries are enforced in the data layer with fail-closed defaults — isolation by construction, not convention.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg></div>
-        <h3>OIDC SSO</h3>
-        <p>Bring your own identity provider. Validated tokens, JWKS caching, and strict issuer/audience checks come standard.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.2"/><path d="M11 12h9M17 12v3.5M20 12v3"/></svg></div>
-        <h3>Scoped API keys</h3>
-        <p>Issue fine-grained, revocable keys with explicit scopes. Enforcement is centralized so a key can never exceed what it was granted.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 7.5l9-4.5 9 4.5M3 7.5v9l9 4.5 9-4.5v-9"/></svg></div>
-        <h3>OPA policy engine</h3>
-        <p>Authorization decisions are delegated to Open Policy Agent and fail closed — if policy can't be evaluated, access is denied.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 8-8"/><path d="M4 12l3-2M4 12l2 3"/><circle cx="18" cy="6" r="2"/></svg></div>
-        <h3>Signed webhooks</h3>
-        <p>Outbound events are signed and SSRF-protected, so downstream systems can trust both the source and the payload.</p>
-      </article>
-    </div>
-
-    <div class="more" aria-label="Additional capabilities">
-      <span class="chip"><span class="tk"></span>GDPR export &amp; erase</span>
-      <span class="chip"><span class="tk"></span>Tiered rate limiting</span>
-      <span class="chip"><span class="tk"></span>Python &amp; TypeScript SDKs</span>
-      <span class="chip"><span class="tk"></span>OpenTelemetry traces</span>
-      <span class="chip"><span class="tk"></span>Helm chart</span>
-      <span class="chip"><span class="tk"></span>Cursor-paginated audit API</span>
-    </div>
+<style>
+.steps{margin-top:56px;display:grid;gap:72px}
+.step{display:grid;grid-template-columns:var(--gutter) minmax(0,5fr) minmax(0,6fr);column-gap:0;align-items:start}
+.steps h3{font-size:28px;margin-top:-4px;padding-right:32px}
+.steps p{margin-top:10px;max-width:30em;padding-right:40px}
+.steps pre{background:#eef3ff;color:#001a4d;padding:20px 22px;border-radius:6px;font-size:14.5px}
+.indent{padding-left:var(--gutter)}
+@media(max-width:900px){.steps{gap:48px;margin-top:40px}.step{grid-template-columns:var(--gutter) minmax(0,1fr)}.steps pre{grid-column:2;margin-top:16px;font-size:12.5px;padding:16px}.steps p{padding-right:0}.steps h3{font-size:24px;margin-top:-3px;padding-right:0}}
+</style>
+<section id="how"><div class="wrap in">
+  <div class="indent">
+    <h2>From permission to proof</h2>
+    <p class="text">Every action an agent takes passes the same four stops.</p>
   </div>
-</section>
+  <ol class="steps">
+    <li class="step"><span class="stop"></span>
+      <div><h3>You grant a permission</h3><p>One agent, one action, one resource, one end date. GrantLayer signs it, so a changed permission no longer counts.</p></div>
+<pre>gl.create_grant(
+    subjectId="backup-agent",
+    role="agent",
+    action="pg_dump",
+    resource="db/postgres",
+    validFrom="2027-01-02T00:00:00Z",
+    validUntil="2027-02-01T00:00:00Z",
+    createdBy="anton",
+    reason="nightly backup",
+)</pre></li>
+    <li class="step"><span class="stop"></span>
+      <div><h3>The agent asks first</h3><p>Before it acts, the agent asks GrantLayer and gets a clear yes or no with a reason it can read. Your agent has to respect the answer: GrantLayer decides, it does not hold the agent back by force.</p></div>
+<pre>POST /v1/exercise
 
-<!-- ===================== AUDIT CHAIN ===================== -->
-<section class="section" id="audit">
-  <div class="wrap chain-wrap">
-    <div>
-      <div class="kicker">Tamper-evident by construction</div>
-      <h2 style="font-size:34px;font-weight:800;letter-spacing:-.03em;margin-bottom:16px">An audit log you can actually prove.</h2>
-      <p style="font-size:17px;color:var(--ink-2);margin-bottom:16px">
-        Each audit event carries the SHA-256 hash of the event before it. Records
-        form a chain: alter one field and every hash downstream stops matching.
-      </p>
-      <p style="font-size:17px;color:var(--ink-2)">
-        Grants themselves are independently Ed25519-signed over their immutable
-        fields, so a stored grant can't be silently rewritten either. Verification
-        is deterministic and runs in a single pass.
-      </p>
-      <div class="chain-actions">
-        <button class="tlink" id="tamper-toggle" type="button">→ Tamper with block #1043 and watch the chain break</button>
-      </div>
-    </div>
+{
+  "approved": false,
+  "result": "denied",
+  "reasonCode": "grant_expired"
+}</pre></li>
+    <li class="step"><span class="stop"></span>
+      <div><h3>The answer goes into the log</h3><p>Each entry carries the hash of the entry before it. Change an old one, and nothing after it fits any more. You can try that at the top of this page.</p></div>
+<pre>hash = sha256(previous hash + entry)
 
-    <div class="chain" id="chain">
-      <div class="block">
-        <div class="top"><span class="idx">block #1042</span><span class="ev">grant.created</span></div>
-        <div class="row"><span class="lab">payload&nbsp;</span>subject=agent-7 · action=deploy</div>
-        <div class="row"><span class="lab">prev&nbsp;&nbsp;&nbsp;&nbsp;</span><span class="hsh">a3f1…7e0b</span></div>
-        <div class="row"><span class="lab">hash&nbsp;&nbsp;&nbsp;&nbsp;</span><span class="hsh" data-h="9c4d…b21a">9c4d…b21a</span></div>
-        <span class="link"></span>
-      </div>
-      <div class="block">
-        <div class="top"><span class="idx">block #1043</span><span class="ev">action.approved</span></div>
-        <div class="row"><span class="lab">payload&nbsp;</span><span id="payload-1043">resource=service:payments · ok</span></div>
-        <div class="row"><span class="lab">prev&nbsp;&nbsp;&nbsp;&nbsp;</span><span class="hsh">9c4d…b21a</span></div>
-        <div class="row"><span class="lab">hash&nbsp;&nbsp;&nbsp;&nbsp;</span><span class="hsh" data-h="5e8a…f03c" id="hash-1043">5e8a…f03c</span></div>
-        <span class="link"></span>
-      </div>
-      <div class="block">
-        <div class="top"><span class="idx">block #1044</span><span class="ev">grant.revoked</span></div>
-        <div class="row"><span class="lab">payload&nbsp;</span>subject=agent-7 · by=operator</div>
-        <div class="row"><span class="lab">prev&nbsp;&nbsp;&nbsp;&nbsp;</span><span class="hsh" id="prev-1044">5e8a…f03c</span></div>
-        <div class="row"><span class="lab">hash&nbsp;&nbsp;&nbsp;&nbsp;</span><span class="hsh">b770…1d92</span></div>
-      </div>
-      <div class="verify">
-        <span class="ok-msg">✓ chain verified · 3 blocks · 0 breaks</span>
-        <span class="tampered-msg">✕ chain broken at block #1043 · prev-hash mismatch</span>
-      </div>
-    </div>
+entry 6   46a000f9…
+entry 7   9c00b976…</pre></li>
+    <li class="step"><span class="stop"></span>
+      <div><h3>The newest hash goes on a public chain</h3><p>When you choose to, GrantLayer writes the latest hash to Cardano. Only that hash, the number of entries and the time leave your server. This step is optional.</p></div>
+<pre>{
+  "h": "9c00b976…6d00969",
+  "s": 7,
+  "t": "2026-07-18T16:08:33Z"
+}</pre></li>
+  </ol>
+</div></section>
+
+<style>
+.refused{background:var(--field)}
+.refused .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:72px}
+.refused .text,.refused p{color:#1c1400}
+.case{display:grid;grid-template-columns:var(--gutter) minmax(0,1fr)}
+.case+.case{margin-top:36px}
+.case time{font:600 16px var(--mono);color:#000}
+.case h3{margin:2px 0 4px;font-size:24px}
+.case .stop.no{background:#000}
+.reasons{grid-column:1/-1;display:grid;grid-template-columns:var(--gutter) repeat(3,minmax(0,1fr));gap:0 32px;column-gap:0;margin-top:40px}
+.reasons h3{grid-column:2/-1;margin-bottom:12px;font-size:28px;margin-top:-4px}
+.reasons ul{padding-right:32px}.reasons ul:first-of-type{grid-column:2}
+.reasons li{padding:10px 0;color:#1c1400}
+.reasons code{display:block;font-size:15px;font-weight:600;color:#000}
+@media(max-width:900px){.refused .in{grid-template-columns:minmax(0,1fr);gap:44px}.reasons{grid-template-columns:var(--gutter) minmax(0,1fr);margin-top:0}.reasons h3{font-size:24px}.reasons ul{grid-column:2;padding-right:0}.refused h2,.refused .text{padding-left:var(--gutter)}}
+</style>
+<section class="refused" id="refused"><div class="wrap in">
+  <div>
+    <h2>It said no to its own backup</h2>
+    <p class="text">GrantLayer also covers the jobs on its own server. In its first night there it refused the database backup, because the permission’s signature did not check out. Both the refusal and the fix are in the log, in the entries covered by the second anchor.</p>
   </div>
-</section>
-
-<!-- ===================== STACK / ARCHITECTURE ===================== -->
-<section class="section soft">
-  <div class="wrap">
-    <div class="shead">
-      <div class="kicker">Architecture</div>
-      <h2>A boring, dependable stack — on purpose.</h2>
-      <p>GrantLayer is a fully async FastAPI service with a clean repository and service-layer separation, SQLAlchemy ORM throughout (no raw SQL), and PostgreSQL and Redis for state and rate limiting. The same code runs on SQLite for local development.</p>
-    </div>
-    <div class="stack">
-      <span class="s">FastAPI <small>async API</small></span>
-      <span class="s">SQLAlchemy <small>ORM · repositories</small></span>
-      <span class="s">PostgreSQL <small>system of record</small></span>
-      <span class="s">Redis <small>rate limiting · queues</small></span>
-      <span class="s">Open Policy Agent <small>authorization</small></span>
-      <span class="s">Alembic <small>migrations</small></span>
-      <span class="s">OpenTelemetry <small>observability</small></span>
-    </div>
+  <div>
+    <div class="case"><span class="stop no"></span><div><time datetime="2026-07-19T01:20:01Z">19 July, 01:20:01 UTC</time><h3>Backup refused</h3><p>backup-agent asks to run pg_dump. Answer: grant_signature_invalid.</p></div></div>
+    <div class="case"><span class="stop"></span><div><time datetime="2026-07-19T05:36:13Z">05:36:13</time><h3>Permissions issued again</h3><p>The old permissions are revoked and signed anew with the production key.</p></div></div>
+    <div class="case"><span class="stop"></span><div><time datetime="2026-07-19T05:36:30Z">05:36:30</time><h3>Backup allowed</h3><p>Same agent, same action, valid signature. Answer: access granted.</p></div></div>
   </div>
-</section>
+  <div class="reasons" data-band>
+    <span class="stop"></span><h3>What gets refused</h3>
+    <ul><li><code>grant_expired</code>The end date has passed.</li><li><code>grant_not_yet_valid</code>The start date is still ahead.</li></ul>
+    <ul><li><code>grant_revoked</code>Someone took the permission back.</li><li><code>grant_usage_exhausted</code>It was used as often as allowed.</li></ul>
+    <ul><li><code>no_matching_grant</code>Nobody allowed this action here.</li><li><code>grant_signature_invalid</code>The permission was altered or signed by an unknown key.</li></ul>
+  </div>
+</div></section>
 
-<!-- ===================== SELF-HOST ===================== -->
-<section class="section" id="self-host">
-  <div class="wrap split">
-    <div class="txt">
-      <div class="kicker">Self-host</div>
-      <h2>Running in one command.</h2>
-      <p>Clone the repository and bring up the full stack with Docker Compose. No account, no waitlist, no managed plan — it's yours to run, on your own infrastructure.</p>
-      <div class="linklist">
-        <a href="https://github.com/discodone/grantlayer/blob/main/docs/self-hosting.md"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Self-hosting guide</a>
-        <a href="https://github.com/discodone/grantlayer/tree/main/deploy/helm/grantlayer"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Kubernetes Helm chart</a>
-        <a href="https://github.com/discodone/grantlayer/blob/main/docs/architecture.md"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Architecture overview</a>
-      </div>
+<style>
+.claims{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px;margin-top:48px}
+.claims h3{padding-bottom:14px;border-bottom:3px solid var(--ink)}
+.claims li{padding:16px 0;border-bottom:1px solid var(--rule)}
+.anchors{margin-top:64px}
+.anchors ol{margin-top:18px}
+.anchors li{display:grid;grid-template-columns:minmax(0,1fr) 9em 12em;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+.anchors .n{font-weight:800;font-size:24px;color:var(--ink);letter-spacing:-.02em}
+.anchors p{margin-top:18px}
+@media(max-width:900px){.claims{grid-template-columns:minmax(0,1fr);gap:40px}.anchors li{grid-template-columns:minmax(0,1fr) auto}.anchors li a{grid-column:1/-1}.anchors li{gap:2px 16px}}
+</style>
+<section id="proof"><div class="wrap in">
+  <div class="step" style="grid-template-columns:var(--gutter) minmax(0,1fr)"><span class="stop" style="margin-top:10px"></span><div>
+    <h2>What this proves, and what it doesn’t</h2>
+    <div class="claims">
+      <div><h3>It proves</h3><ul>
+        <li>The log existed in exactly this form when the block was written.</li>
+        <li>Nobody has changed, removed or reordered an anchored entry since then, not even the operator.</li>
+        <li>Anyone who has the log can check both, with a public blockchain and a script that contains no GrantLayer code.</li>
+      </ul></div>
+      <div><h3>It doesn’t prove</h3><ul>
+        <li>That an entry was true when it was written. A log can only show that it was not changed later.</li>
+        <li>Anything about entries written after the newest anchor.</li>
+        <li>That an agent asked before every action. It only records the times it did.</li>
+      </ul></div>
     </div>
-    <div class="window">
-      <button class="copybtn" data-copy="self-host">copy</button>
-      <div class="window-bar">
-        <span class="d"></span><span class="d"></span><span class="d"></span>
-        <span class="ttl">bash</span>
-      </div>
-<pre class="code" id="self-host-code"><span class="c"># clone and start the full stack</span>
-git clone https://github.com/discodone/grantlayer
-<span class="k">cd</span> grantlayer
+    <div class="anchors">
+      <h3>Anchors on Cardano mainnet so far</h3>
+      <ol id="anchors"></ol>
+      <p>Anchors are written by hand, without a fixed schedule. <a href="verify/">Check them yourself</a></p>
+    </div>
+  </div></div>
+</div></section>
+
+<style>
+.box{background:#eef3ff}
+.box dl{margin:48px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 40px}
+.box dt{font-weight:800;font-size:20px;color:var(--ink);letter-spacing:-.01em}
+.box dd{margin:6px 0 0}
+@media(max-width:900px){.box dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px;margin-top:36px}}
+@media(max-width:560px){.box dl{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="box" id="inside"><div class="wrap in"><div class="indent">
+  <h2>What you get</h2>
+  <dl>
+    <div><dt>Separate workspaces</dt><dd>Every request is tied to one workspace. Access across workspaces is denied by default.</dd></div>
+    <div><dt>Keys bound to one agent</dt><dd>An API key can only act as the agent it was made for, within its scopes, until you revoke it.</dd></div>
+    <div><dt>Your own sign-in</dt><dd>Connect an OpenID Connect provider, or use operator accounts with tokens that expire.</dd></div>
+    <div><dt>Your own rules</dt><dd>Plug in Open Policy Agent for extra conditions. If it can’t answer, the action is denied.</dd></div>
+    <div><dt>Signed webhooks</dt><dd>Your systems hear about new and revoked permissions, with a signature to check.</dd></div>
+    <div><dt>GDPR export and erasure</dt><dd>Export or anonymise a person’s data. The log keeps its chain.</dd></div>
+    <div><dt>Python and TypeScript</dt><dd>The Python client is on PyPI. The TypeScript client is built from the repository.</dd></div>
+    <div><dt>Runs where you run</dt><dd>Docker Compose for one machine, a Helm chart for Kubernetes. PostgreSQL and Redis underneath.</dd></div>
+    <div><dt>A full API description</dt><dd>Everything works over HTTP and is described in <a href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml">one OpenAPI file</a>.</dd></div>
+  </dl>
+</div></div></section>
+
+<style>
+.run .step{grid-template-columns:var(--gutter) minmax(0,1fr)}
+.run .cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:start}
+.run ul{margin-top:28px}
+.run li{padding:6px 0}
+.run .codebox{position:relative;padding-top:64px;font-size:16px}
+.run .copy{position:absolute;top:12px;right:12px;min-height:40px;padding:0 16px;font-size:15px;background:#fff;color:#000;border-color:#fff}
+.run .copy:hover{background:var(--line);color:#fff;border-color:var(--line)}
+.run .codebox b{position:absolute;top:20px;left:24px;font-size:16px;color:#fff}
+@media(max-width:900px){.run .cols{grid-template-columns:minmax(0,1fr);gap:32px}.run .codebox{font-size:14.5px}}
+</style>
+<section class="run" id="run"><div class="wrap in"><div class="step"><span class="stop" style="margin-top:10px"></span><div class="cols">
+  <div>
+    <h2>Run it on your machine</h2>
+    <p class="text">You need Docker and Git. The defaults are made for trying it out, not for production.</p>
+    <ul>
+      <li><a href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md">Create your first permission</a></li>
+      <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/self-hosting.md">Set it up for real use</a></li>
+      <li><a href="https://github.com/discodone/grantlayer/tree/main/integrations/claude-code-hook">Record what Claude Code does</a></li>
+    </ul>
+  </div>
+  <div class="codebox"><b>Terminal</b><button class="btn copy" id="copy" type="button">Copy</button><pre id="commands">git clone https://github.com/discodone/grantlayer.git
+cd grantlayer
+cp .env.example .env
+./nginx/generate-certs.sh
+docker compose up -d db
+docker compose run --rm api python3 -m alembic \
+  -c backend/alembic.ini upgrade head
 docker compose up -d
+curl -k https://localhost/health</pre></div>
+</div></div></div></section>
 
-<span class="c"># the API is live on localhost</span>
-curl http://localhost:8765/health
-<span class="c"># → {"status":"ok","service":"grantlayer"}</span></pre>
-    </div>
+<style>
+.end{background:#000;color:#fff;padding-bottom:112px}
+.end h2{color:#fff;max-width:18ch}
+.end .text{color:#e6e9ee}
+.end .row{margin-top:32px}
+.end .btn{background:#fff;color:#000;border-color:#fff}
+.end .btn:hover{background:var(--line);color:#fff;border-color:var(--line)}
+.end .btn.plain{background:transparent;color:#fff}
+.end .stop{border-color:#fff;background:var(--line)}
+.end .cutoff.stop{background:var(--break)}
+</style>
+<section class="end"><div class="wrap in"><div class="step" style="grid-template-columns:var(--gutter) minmax(0,1fr)"><span class="stop" style="margin-top:10px"></span><div>
+  <h2>Early, open, and built by one person</h2>
+  <p class="text">GrantLayer is a developer preview. It runs in production for its own author, there is no hosted version, and it has had no independent security audit. If you run agents that touch real systems, I would like to hear what you would need.</p>
+  <div class="row">
+    <a class="btn" href="https://github.com/discodone/grantlayer/issues">Tell me on GitHub</a>
+    <a class="btn plain" href="https://github.com/discodone/grantlayer/security/advisories">Report a vulnerability</a>
   </div>
-</section>
-
-<!-- ===================== SDK / API ===================== -->
-<section class="section soft">
-  <div class="wrap split rev">
-    <div class="txt">
-      <div class="kicker">SDKs &amp; API</div>
-      <h2>An API-first surface, in your language.</h2>
-      <p>Every capability is reachable over a versioned REST API documented with OpenAPI. The Python SDK is published on PyPI — <code>pip install grantlayer</code>. The TypeScript SDK ships in the repository and builds from source; it is not yet published to npm.</p>
-      <div class="linklist">
-        <a href="https://github.com/discodone/grantlayer/tree/main/sdk"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Python SDK</a>
-        <a href="https://github.com/discodone/grantlayer/tree/main/sdk-js"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>TypeScript SDK</a>
-        <a href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>OpenAPI contract</a>
-      </div>
-    </div>
-    <div class="window">
-      <button class="copybtn" data-copy="sdk">copy</button>
-      <div class="window-bar">
-        <span class="d"></span><span class="d"></span><span class="d"></span>
-        <span class="ttl">list_grants.ts</span>
-      </div>
-<pre class="code" id="sdk-code"><span class="c">// built from source: sdk-js/ in the repo (not yet on npm)</span>
-<span class="k">import</span> { GrantLayerClient } <span class="k">from</span> <span class="s">"grantlayer-sdk"</span>;
-
-<span class="k">const</span> gl <span class="p">=</span> <span class="k">new</span> <span class="f">GrantLayerClient</span>({
-  baseUrl: <span class="s">"http://localhost:8765"</span>,
-  apiKey: process.env.<span class="f">GRANTLAYER_API_KEY</span>!,
-});
-
-<span class="c">// list grants — server-side scoped to the key's workspace</span>
-<span class="k">const</span> grants <span class="p">=</span> <span class="k">await</span> gl.<span class="f">listGrants</span>({ limit: <span class="k">20</span> });</pre>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== BUILD NOTE (understated) ===================== -->
-<section class="section">
-  <div class="wrap">
-    <div class="note">
-      <h3>A note on how this was built</h3>
-      <p>
-        GrantLayer is built and maintained by a solo developer. Much of it was
-        implemented by autonomous AI agents working issue-by-issue, with every
-        change held to the same gate — a full passing test suite, type checks,
-        and lint — and reviewed across multiple independent models before merging.
-        For current test, coverage, and version numbers, see the repository.
-      </p>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== CTA ===================== -->
-<section class="section" style="padding-top:0">
-  <div class="wrap">
-    <div class="cta">
-      <h2>Read the code. Run it yourself.</h2>
-      <p>GrantLayer is open source under the Apache 2.0 license. Clone it, audit it, and self-host it today.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/discodone/grantlayer">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.55-1.14-4.55-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.34 9.34 0 0112 6.84c.85 0 1.71.12 2.51.34 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.02 10.02 0 0022 12.25C22 6.58 17.52 2 12 2z"></path></svg>
-          View on GitHub
-        </a>
-        <a class="btn btn-ghost" href="docs/">Browse the docs</a>
-      </div>
-    </div>
-  </div>
-</section>
-
+</div></div></div></section>
 </main>
 
-<!-- ===================== FOOTER ===================== -->
-<footer>
-  <div class="wrap">
-    <div class="foot-grid">
-      <div class="foot-about">
-        <a class="brand" href="#top" aria-label="GrantLayer home">
-          <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="7" fill="#0b0d12"></rect>
-            <g fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
-              <path d="M16 6l8 4-8 4-8-4 8-4z"></path><path d="M8 16l8 4 8-4" stroke="#a5b4fc"></path>
-            </g>
-          </svg>
-          GrantLayer
-        </a>
-        <p>Open-source access-grant infrastructure. Self-hosted, auditable, and yours to run.</p>
-      </div>
-      <div>
-        <h4>Product</h4>
-        <a href="#capabilities">Capabilities</a>
-        <a href="#audit">Audit chain</a>
-        <a href="#self-host">Self-host</a>
-      </div>
-      <div>
-        <h4>Developers</h4>
-        <a href="docs/">Documentation</a>
-        <a href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml">OpenAPI</a>
-        <a href="https://github.com/discodone/grantlayer/tree/main/sdk">Python SDK</a>
-        <a href="https://github.com/discodone/grantlayer/tree/main/sdk-js">TypeScript SDK</a>
-      </div>
-      <div>
-        <h4>Project</h4>
-        <a href="https://github.com/discodone/grantlayer">Source</a>
-        <a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md">Security</a>
-        <a href="https://github.com/discodone/grantlayer/security/advisories">Report a vulnerability</a>
-      </div>
-    </div>
-    <div class="foot-bottom">
-      <span>© <span id="year">2026</span> GrantLayer · Built by a solo developer.</span>
-      <span class="lic">Apache 2.0 License</span>
-    </div>
-  </div>
-</footer>
+<footer><div class="wrap">
+  <span>GrantLayer, <span class="lic">Apache 2.0 License</span></span>
+  <ul>
+    <li><a href="verify/">Verify</a></li>
+    <li><a href="docs/">Docs</a></li>
+    <li><a href="https://pypi.org/project/grantlayer/">Python package</a></li>
+    <li><a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md">Security</a></li>
+    <li><a href="https://github.com/discodone/grantlayer">GitHub</a></li>
+  </ul>
+</div></footer>
 
-<script>
-(function(){
-  // header shadow on scroll
-  var h=document.getElementById('site-header');
-  var onScroll=function(){h.classList.toggle('scrolled',window.scrollY>8);};
-  onScroll();window.addEventListener('scroll',onScroll,{passive:true});
-
-  // year
-  document.getElementById('year').textContent=new Date().getFullYear();
-
-  // copy buttons
-  document.querySelectorAll('.copybtn').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      var pre=document.getElementById(btn.dataset.copy+'-code');
-      if(!pre)return;
-      var text=pre.innerText.replace(/ /g,' ');
-      navigator.clipboard&&navigator.clipboard.writeText(text).then(function(){
-        var old=btn.textContent;btn.textContent='copied';
-        setTimeout(function(){btn.textContent=old;},1400);
-      });
-    });
-  });
-
-  // audit-chain tamper demo
-  var chain=document.getElementById('chain');
-  var toggle=document.getElementById('tamper-toggle');
-  var b1043=document.querySelectorAll('#chain .block')[1];
-  var payload=document.getElementById('payload-1043');
-  var hash1043=document.getElementById('hash-1043');
-  var prev1044=document.getElementById('prev-1044');
-  var tampered=false;
-  var origPayload=payload.textContent, origHash=hash1043.textContent;
-  toggle.addEventListener('click',function(){
-    tampered=!tampered;
-    if(tampered){
-      chain.classList.add('broken');
-      b1043.classList.add('tampered');
-      payload.textContent='resource=service:payments · ESCALATED';
-      hash1043.textContent='1ab9…44ff';      // recomputed hash differs…
-      prev1044.style.color='#dc2626';          // …but block #1044 still points at the old one
-      toggle.textContent='← Restore block #1043 and re-verify the chain';
-    }else{
-      chain.classList.remove('broken');
-      b1043.classList.remove('tampered');
-      payload.textContent=origPayload;
-      hash1043.textContent=origHash;
-      prev1044.style.color='';
-      toggle.textContent='→ Tamper with block #1043 and watch the chain break';
-    }
-  });
-})();
-</script>
+<script src="fold.js"></script>
+<script src="home.js"></script>
 </body>
 </html>
