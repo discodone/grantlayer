@@ -148,7 +148,7 @@ def test_guard_enforces_decisions_of_a_real_grantlayer(grantlayer, tmp_path):
         assert "buy milk" in allowed["content"][0]["text"]
 
         denied = request("tools/call", name="delete_notes")
-        assert code(denied) == "action_mismatch"
+        assert code(denied) == "no_matching_grant"
         # Denied means not executed: the note is still there.
         still_there = request("tools/call", name="read_notes")
         assert "buy milk" in still_there["content"][0]["text"]

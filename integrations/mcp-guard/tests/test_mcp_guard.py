@@ -10,6 +10,7 @@ import json
 import os
 import queue
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -64,7 +65,7 @@ class FakeGrantLayer:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self.server.server_port}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
 
     def close(self):
         self.server.shutdown()
@@ -295,6 +296,28 @@ def test_time_limit_covers_both_requests_together(start, grantlayer):
     assert_blocked(guard.recv(), "guard_grantlayer_timeout")
 
 
+def test_answer_that_trickles_in_is_too_late(tmp_path, config, start):
+    """Each piece arrives in time, the whole answer does not."""
+
+    def serve(listener):
+        connection, _ = listener.accept()
+        connection.recv(65536)
+        body = b'{"challengeId": "ch-1"}'
+        head = f"HTTP/1.1 201 Created\r\nContent-Length: {len(body)}\r\n\r\n"
+        connection.sendall(head.encode())
+        for start_at in range(0, len(body), 8):
+            time.sleep(0.5)
+            connection.sendall(body[start_at : start_at + 8])
+        connection.close()
+
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        config["api"] = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        threading.Thread(target=serve, args=(listener,), daemon=True).start()
+        guard = start()
+        guard.call("read_notes")
+        assert_blocked(guard.recv(), "guard_grantlayer_timeout")
+
+
 @pytest.mark.parametrize(
     "status, answer",
     [
@@ -416,6 +439,30 @@ def test_cancelled_while_waiting_is_never_forwarded_nor_answered(start, grantlay
     assert guard.finish() == 0
     assert guard.lines.empty()
     assert guard.received.read_bytes().count(b"\n") == 1  # only the ping
+
+
+def test_late_yes_for_a_cancelled_call_does_not_release_its_successor(start, grantlayer):
+    asked = {"read": threading.Event(), "delete": threading.Event()}
+    release = {"read": threading.Event(), "delete": threading.Event()}
+
+    def decide(body):
+        asked[body["action"]].set()
+        release[body["action"]].wait(10)
+        return 200, YES
+
+    grantlayer.exercise = decide
+    guard = start()
+    guard.call("read_notes")
+    assert asked["read"].wait(10)
+    guard.send(cancel(1))
+    guard.call("delete_notes")  # same id, now free again
+    assert asked["delete"].wait(10)
+    release["read"].set()
+    time.sleep(0.3)
+    guard.sync()
+    assert b"_notes" not in guard.received.read_bytes()
+    release["delete"].set()
+    assert guard.recv()["result"] == {"ran": "delete_notes"}
 
 
 def test_cancellation_of_a_forwarded_call_passes_through(start):
