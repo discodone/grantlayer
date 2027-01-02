@@ -17,6 +17,7 @@ h3{font-size:22px;line-height:1.2;letter-spacing:-.01em}
 p{margin:0;max-width:62ch}
 a{color:inherit;text-decoration-thickness:1.5px;text-underline-offset:3px}
 a:hover{text-decoration-thickness:3px}
+.top :focus-visible,.blue :focus-visible{outline-color:#fff!important}
 :focus-visible{outline:3px solid var(--line);outline-offset:3px;border-radius:3px}
 code,pre,.mono{font-family:var(--mono);font-size:.88em}
 pre{margin:0;overflow-x:auto;line-height:1.6;tab-size:2}
@@ -24,12 +25,12 @@ ul,ol{margin:0;padding:0;list-style:none}
 .wrap{max-width:1232px;margin:0 auto;padding:0 24px}
 
 /* header */
-.top{position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:2px solid var(--ink)}
+.top{position:sticky;top:0;z-index:10;background:var(--line);color:#fff}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.02em;color:#fff;text-decoration:none}
 .brand svg{width:34px;height:20px;flex:none}
 .top nav{display:flex;gap:4px;align-items:center}
-.top nav a{font-weight:600;color:var(--ink);text-decoration:none;padding:12px;font-size:16px}
+.top nav a{font-weight:600;color:#fff;text-decoration:none;padding:12px;font-size:16px}
 .top nav a:hover,.top nav a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
 @media(max-width:640px){.top nav a{padding:12px 7px;font-size:15px}.top nav .wide{display:none}.brand{font-size:18px}.brand svg{width:28px}}
 
@@ -46,9 +47,17 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-bet
 footer ul{display:flex;flex-wrap:wrap;gap:4px 24px}
 footer a{display:inline-block;padding:8px 0}
 
+/* blue field */
+.blue{background:var(--line);color:#fff}
+.blue h1,.blue h2{color:#fff}
+.blue .btn{background:#fff;color:#000;border-color:#fff}
+.blue .btn:hover{background:#000;color:#fff;border-color:#000}
+.blue .btn.plain{background:transparent;color:#fff}
+.blue .btn.plain:hover{background:#fff;color:#000;border-color:#fff}
+
 /* inner pages */
-.page{padding:72px 0 24px}
-.page h1{font-size:clamp(36px,4.6vw,56px);max-width:18ch}
+.page{padding:64px 0 72px;margin-bottom:24px}
+.page h1{font-size:clamp(44px,7vw,96px);letter-spacing:-.035em;line-height:.98;max-width:14ch}
 .page .lead{font-size:20px;margin-top:20px}
 .part{padding:40px 0}
 .part h2{font-size:clamp(26px,3vw,36px);margin-bottom:20px}

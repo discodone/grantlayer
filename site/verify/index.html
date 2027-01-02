@@ -34,15 +34,16 @@ td .mono{overflow-wrap:anywhere}
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="../"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#0a5cff" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
+  <a class="brand" href="../"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#ffb400" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
   <nav aria-label="Main"><a class="wide" href="../#how">How it works</a><a href="./" aria-current="page">Verify</a><a href="../docs/">Docs</a><a href="https://github.com/discodone/grantlayer">GitHub</a></nav>
 </div></header>
 
-<main class="wrap">
-<section class="page">
-  <h1>Check a log against Cardano</h1>
+<main>
+<section class="page blue">
+  <div class="wrap"><h1>Check a log against Cardano</h1>
   <p class="lead">GrantLayer writes the hash of its newest log entry to Cardano mainnet from time to time. That is called an anchor. With the log and the anchor, anyone can tell whether an old entry was changed.</p>
-</section>
+</div></section>
+<div class="wrap">
 
 <section class="part" id="check">
   <h2>Check your export</h2>
@@ -85,7 +86,7 @@ curl -X POST https://api.koios.rest/api/v1/tx_metadata \
   -d '{"_tx_hashes": ["820b74da9a96072c055ac9f234cca88d1c6b0a29ec4a63270f78bff807e07c1a"]}'</pre>
   <p style="margin-top:20px">To check a log offline from this site, use <a href="https://github.com/discodone/grantlayer/blob/main/scripts/verify-anchor.py">verify-anchor.py</a>. It needs only Python, no GrantLayer code and no Cardano library. The first 29 entries of the production log are <a href="https://github.com/discodone/grantlayer/blob/main/backend/tests/fixtures/mainnet_anchor_chain_prefix.ndjson">in the repository</a> and cover the first four anchors. The rest is not public, so for later anchors you can confirm the hash, but not the entries behind it.</p>
 </section>
-</main>
+</div></main>
 
 <footer><div class="wrap">
   <span>GrantLayer, <span class="lic">Apache 2.0 License</span></span>

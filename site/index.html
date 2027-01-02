@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrantLayer: signed permissions and a checkable log for AI agents</title>
+<title>GrantLayer: tickets for AI agents</title>
 <meta name="description" content="GrantLayer gives AI agents signed permissions with an end date, checks every action against them, and records each answer in a log that can be checked without trusting us. Open source and self-hosted.">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0a5cff">
 <link rel="canonical" href="https://grantlayer.de/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Let AI agents act. Keep proof of what they did.">
+<meta property="og:title" content="Your AI agents need a ticket.">
 <meta property="og:description" content="Signed permissions with an end date, and a log you can check yourself. Open source and self-hosted.">
 <meta property="og:url" content="https://grantlayer.de/">
 <meta property="og:image" content="https://grantlayer.de/og.png">
@@ -25,14 +25,15 @@ main{position:relative}
 .stop{display:block;width:26px;height:26px;border:5px solid var(--ink);border-radius:50%;background:#fff;position:relative;z-index:2}
 .cutoff .stop,.stop.cutoff{border-color:var(--break)}
 section{padding:104px 0}
-section .text{margin-top:20px;font-size:19px}
+section .text{margin-top:22px;font-size:20px}
+section h2{font-size:clamp(36px,5vw,68px);letter-spacing:-.035em;line-height:.98}
 @media(max-width:900px){:root{--gutter:50px}section{padding:72px 0}section .text{font-size:18px}#line path{stroke-width:9}.stop{width:22px;height:22px;border-width:4px}}
 </style>
 </head>
 <body>
 
 <header class="top"><div class="wrap">
-  <a class="brand" href="./"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#0a5cff" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
+  <a class="brand" href="./"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#ffb400" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
   <nav aria-label="Main">
     <a class="wide" href="#how">How it works</a>
     <a href="verify/">Verify</a>
@@ -42,21 +43,85 @@ section .text{margin-top:20px;font-size:19px}
 </div></header>
 
 <main id="main">
-<svg id="line" aria-hidden="true"><path id="whole"/><path id="cut" class="cut"/></svg>
+<svg id="line" aria-hidden="true"><defs><clipPath id="inhero"><rect id="heroRect" width="100%"/></clipPath></defs><path id="whole"/><path id="cut" class="cut"/><path id="white" class="onblue" clip-path="url(#inhero)"/></svg>
+<svg id="over" aria-hidden="true"><g id="train"><rect x="-23" y="-13" width="46" height="26" rx="9"/><rect class="w" x="-14" y="-6" width="11" height="9" rx="2"/><rect class="w" x="3" y="-6" width="11" height="9" rx="2"/></g></svg>
 
 <style>
-.hero{padding:64px 0 120px}
-.hero .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:72px;align-items:start}
-.pitch{position:sticky;top:128px}
-.pitch p{margin:24px 0 32px;font-size:20px;max-width:34em}
-.pitch small{display:block;margin-top:24px;font-size:16px;color:var(--soft)}
-.log h2{font-size:22px;letter-spacing:-.01em;line-height:1.2;padding-left:var(--gutter)}
-.log>p{padding-left:var(--gutter);margin:8px 0 20px;color:var(--soft);font-size:16px}
+#line .onblue{stroke:#fff}
+#over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:3}
+#train{fill:#000;visibility:hidden}#train rect:first-child{stroke:#fff;stroke-width:3}#train .w{fill:#fff}
+#train.halt{fill:var(--break)}
+.hero{padding:26px 0 88px;overflow:clip}
+.hero h1{font-size:clamp(54px,10.4vw,142px);letter-spacing:-.05em;line-height:.9;max-width:11ch;margin-left:-.04em}
+.pitch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 48px;align-items:end;margin:22px 0 36px}
+.pitch p{font-size:20px;line-height:1.45;max-width:42em}
+.map{position:relative;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:72px;align-items:center}
+#tracks{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#tracks path{fill:none;stroke-width:12;stroke-linejoin:round}
+#tracks .ride{stroke:none}
+.tickets{display:grid;gap:16px;position:relative;z-index:1;max-width:340px}
+.ticket{--n:9px;color:#000;background:var(--c);padding:14px 26px 14px;min-height:106px;
+  -webkit-mask:radial-gradient(circle var(--n) at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--n) at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;
+  mask:radial-gradient(circle var(--n) at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--n) at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
+.ticket h2{font-size:21px;color:#000;letter-spacing:-.015em;line-height:1.2}
+.ticket div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.ticket span{font-size:15px;font-weight:600}
+.ticket .until{white-space:nowrap}
+.ticket.off .until{background:#000;color:#fff;padding:1px 8px;border-radius:3px}
+.ticket .acts{margin-top:10px;justify-content:flex-start;gap:8px}
+.ticket button{min-height:44px;padding:0 16px;border-radius:999px;border:2px solid #000;background:#000;color:#fff;font:700 15px Figtree,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.ticket button+button{background:transparent;color:#000}
+.ticket button:hover{background:#fff;color:#000}
+.ticket button:focus-visible{outline:3px solid #000;outline-offset:2px}
+.gate{position:absolute;top:50%;left:calc((100% - 72px)*5/11 + 57px);width:56px;height:56px;margin-top:-28px;z-index:2}
+.hub{width:56px;height:56px;border-width:9px}
+.gate .told{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);background:#fff;color:#000;border-radius:5px;padding:8px 14px;font-weight:700;font-size:16px;line-height:1.25;text-align:center;width:max-content;max-width:210px}
+.gate .told.no{background:#000;color:#fff}
+.gate .told small{display:block;font:500 13px var(--mono)}
+.book{position:relative;z-index:1;padding-left:calc(var(--gutter) + 20px)}
+.book h2{font-size:24px;letter-spacing:-.015em}
+.book ol{margin:12px 0 10px;min-height:236px;border-top:3px solid #fff}
+.book li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;padding:8px 0;border-bottom:1px solid #ffffff59;font-size:16px;line-height:1.3}
+.book li b{font-weight:600}.book li i{font-style:normal;font-weight:700}
+.book li .no{background:#000;padding:0 8px;border-radius:3px}
+.book li .mono{grid-column:1/-1;font-size:13px}
+.book p{font-size:15px}
+@media(min-width:901px) and (max-width:1180px){.tickets{max-width:270px}.ticket{padding-inline:20px}.ticket button{padding:0 11px;font-size:14px}}
+@media(max-width:900px){
+  .hero{padding:28px 0 56px}.pitch{grid-template-columns:minmax(0,1fr);margin:20px 0 32px}.pitch p{font-size:18px}
+  .map{grid-template-columns:minmax(0,1fr);gap:0}.tickets{margin-left:var(--gutter);gap:14px;max-width:none}.ticket{padding:12px 20px}.ticket button{padding:0 13px;font-size:14.5px;white-space:nowrap}
+  #tracks path{stroke-width:8}
+  .gate{position:relative;top:auto;left:auto;width:44px;height:44px;margin:30px 0 26px -11px}.hub{width:44px;height:44px;border-width:7px}
+  .gate .told{left:62px;bottom:auto;top:50%;transform:translateY(-50%);text-align:left;max-width:none}
+  .book{padding-left:var(--gutter)}.book ol{min-height:0}
+}
+</style>
+<div class="hero blue" id="hero"><div class="wrap in">
+  <h1>Your AI agents need a ticket.</h1>
+  <div class="pitch">
+    <p>GrantLayer gives each agent a signed permission with an end date, checks every action against it, and writes every answer into a log that anyone can check. Open source, on your own server.</p>
+    <div class="row"><a class="btn" href="#run">Run it yourself</a><a class="btn plain" href="https://github.com/discodone/grantlayer">Read the code</a></div>
+  </div>
+  <div class="map" id="map">
+    <svg id="tracks" aria-hidden="true"></svg>
+    <ul class="tickets" id="tickets"></ul>
+    <div class="gate"><span class="stop hub"></span><div class="told" id="told" role="status">Every request stops here</div></div>
+    <div class="book"><h2>Your log so far</h2><ol id="book"></ol><p>A simulation in your browser, with the real hash rule. Allowed or refused, every request is written down.</p></div>
+  </div>
+</div></div>
+
+<style>
+.cheat{padding-bottom:120px}
+.cheat .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:72px;align-items:start}
+.try{position:sticky;top:96px}
+.try h2{font-size:clamp(44px,6.2vw,84px);letter-spacing:-.04em;line-height:.95}
+.try .row{margin-top:26px}
+.log{padding-top:6px}
 .entry{display:grid;grid-template-columns:var(--gutter) minmax(0,1fr)}
-.entry>.stop{margin-top:15px}
-.entry button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;width:100%;min-height:56px;padding:8px 0;border:0;background:none;font:inherit;text-align:left;color:var(--ink);cursor:pointer;align-items:baseline}
+.entry>.stop{margin-top:17px}
+.entry button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;width:100%;min-height:66px;padding:10px 0;border:0;background:none;font:inherit;text-align:left;color:var(--ink);cursor:pointer;align-items:baseline}
 .entry button:hover b{text-decoration:underline;text-decoration-thickness:2px}
-.entry b{font-weight:600;font-size:17px;line-height:1.3}
+.entry b{font-weight:700;font-size:19px;line-height:1.3;letter-spacing:-.005em}
 .entry .mono{font-size:14px;color:var(--soft)}
 .entry .hash{grid-column:1/-1}
 .cutoff .hash{color:var(--break)}
@@ -65,48 +130,35 @@ section .text{margin-top:20px;font-size:19px}
 .edit label{display:block;font-weight:600;font-size:15px;margin-bottom:6px;color:var(--ink)}
 .edit input{width:100%;min-height:48px;border:2px solid var(--ink);border-radius:4px;padding:0 12px;font:16px var(--mono);background:#fff;color:var(--ink)}
 .edit pre{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;color:var(--soft);max-height:190px;overflow-y:auto}
-.verdict{margin:12px 0 0 var(--gutter);background:var(--line);color:#fff;padding:24px 26px 26px;border-radius:6px}
+.verdict{margin-top:28px;background:var(--line);color:#fff;padding:24px 26px 26px;border-radius:6px}
 .verdict.bad{background:var(--break)}
-.verdict strong{display:block;font-size:26px;line-height:1.15;letter-spacing:-.015em}
+.verdict strong{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}
 .verdict dl{margin:18px 0 0;display:grid;gap:10px}
 .verdict dt{font-size:15px}
 .verdict dd{margin:0;font:14px/1.45 var(--mono);overflow-wrap:anywhere}
-.demo-actions{margin:16px 0 0 var(--gutter)}
-.demo-actions p{margin-top:12px;font-size:15px;color:var(--soft)}
-@media(max-width:900px){.hero{padding:40px 0 24px}.hero .in{grid-template-columns:minmax(0,1fr);gap:48px}.pitch{position:static}.pitch p{font-size:18px;margin:18px 0 24px}.verdict{padding:20px}.verdict strong{font-size:22px}.entry>.stop{margin-top:17px}}
+.verdict p{margin-top:14px;font-size:15px}
+@media(max-width:900px){.cheat{padding-bottom:24px}.cheat .in{grid-template-columns:minmax(0,1fr);gap:36px}.try{position:static;padding-left:var(--gutter)}.verdict{padding:20px}.verdict strong{font-size:25px}.entry b{font-size:17px}}
 </style>
-<div class="hero"><div class="wrap in">
-  <div class="pitch">
-    <h1>Let AI agents act. Keep proof of what they did.</h1>
-    <p>GrantLayer gives each agent a signed permission with an end date, checks every action against it, and records the answer in a log you can check without trusting whoever runs it.</p>
+<section class="cheat" id="demo"><div class="wrap in">
+  <div class="try">
+    <h2>Now try to cheat</h2>
+    <p class="text">This one is real: the first seven entries from GrantLayer’s own production server, 18 July 2026. Their hash is on Cardano. Open an entry and change something.</p>
     <div class="row">
-      <a class="btn" href="#run">Run it yourself</a>
-      <a class="btn plain" href="https://github.com/discodone/grantlayer">Read the code</a>
+      <button class="btn" id="tamper" type="button">Change entry 4</button>
+      <a class="btn plain" href="https://cardanoscan.io/transaction/820b74da9a96072c055ac9f234cca88d1c6b0a29ec4a63270f78bff807e07c1a?tab=metadata">See the hash on Cardano</a>
     </div>
-    <small>Open source, self-hosted, in developer preview.</small>
-  </div>
-
-  <div class="log" id="demo">
-    <h2>GrantLayer’s own log, checked in your browser</h2>
-    <p>The first seven entries from its production server, 18 July 2026. Open one and change it.</p>
-    <ol id="entries"></ol>
     <div class="verdict" id="verdict" aria-live="polite">
       <strong id="said">Checking seven entries</strong>
       <dl>
         <div><dt>Your browser computed</dt><dd id="mine">…</dd></div>
         <div><dt>Published for Cardano block 13,694,777</dt><dd id="theirs">9c00b97663d46445b02058bb56bf8fd18997c30a457628be00061f3096d00969</dd></div>
       </dl>
-    </div>
-    <div class="demo-actions">
-      <div class="row">
-        <button class="btn" id="tamper" type="button">Change entry 4</button>
-        <a class="btn plain" href="https://cardanoscan.io/transaction/820b74da9a96072c055ac9f234cca88d1c6b0a29ec4a63270f78bff807e07c1a?tab=metadata">See the hash on Cardano</a>
-      </div>
       <p>The check runs on your device. Nothing you type is sent anywhere.</p>
     </div>
     <noscript><p>This check needs JavaScript. You can run the same check with <a href="https://github.com/discodone/grantlayer/blob/main/scripts/verify-anchor.py">verify-anchor.py</a>.</p></noscript>
   </div>
-</div></div>
+  <ol class="log" id="entries"></ol>
+</div></section>
 
 <style>
 .steps{margin-top:56px;display:grid;gap:72px}
@@ -119,12 +171,12 @@ section .text{margin-top:20px;font-size:19px}
 </style>
 <section id="how"><div class="wrap in">
   <div class="indent">
-    <h2>From permission to proof</h2>
-    <p class="text">Every action an agent takes passes the same four stops.</p>
+    <h2>Four stops, every time</h2>
+    <p class="text">In the API, a ticket is called a grant. This is how one travels.</p>
   </div>
   <ol class="steps">
     <li class="step"><span class="stop"></span>
-      <div><h3>You grant a permission</h3><p>One agent, one action, one resource, one end date. GrantLayer signs it, so a changed permission no longer counts.</p></div>
+      <div><h3>You issue the ticket</h3><p>One agent, one action, one resource, one end date. GrantLayer signs it, so a forged ticket doesn’t count.</p></div>
 <pre>gl.create_grant(
     subjectId="backup-agent",
     role="agent",
@@ -145,7 +197,7 @@ section .text{margin-top:20px;font-size:19px}
   "reasonCode": "grant_expired"
 }</pre></li>
     <li class="step"><span class="stop"></span>
-      <div><h3>The answer goes into the log</h3><p>Each entry carries the hash of the entry before it. Change an old one, and nothing after it fits any more. You can try that at the top of this page.</p></div>
+      <div><h3>The answer goes into the log</h3><p>Each entry carries the hash of the entry before it. Change an old one, and nothing after it fits any more. You can try that further up.</p></div>
 <pre>hash = sha256(previous hash + entry)
 
 entry 6   46a000f9…
@@ -162,6 +214,7 @@ entry 7   9c00b976…</pre></li>
 
 <style>
 .refused{background:var(--field)}
+.refused h2{font-size:clamp(46px,7.2vw,100px);letter-spacing:-.045em;line-height:.93}
 .refused .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:72px}
 .refused .text,.refused p{color:#1c1400}
 .case{display:grid;grid-template-columns:var(--gutter) minmax(0,1fr)}
@@ -200,10 +253,11 @@ entry 7   9c00b976…</pre></li>
 .claims li{padding:16px 0;border-bottom:1px solid var(--rule)}
 .anchors{margin-top:64px}
 .anchors ol{margin-top:18px}
-.anchors li{display:grid;grid-template-columns:minmax(0,1fr) 9em 12em;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+.anchors li{display:grid;grid-template-columns:minmax(0,1fr) auto 10em;gap:6px 24px;align-items:baseline;padding:16px 0 4px}
+.anchors .bar{grid-column:1/-1;height:12px;background:var(--line);border-radius:2px;min-width:6px}
 .anchors .n{font-weight:800;font-size:24px;color:var(--ink);letter-spacing:-.02em}
 .anchors p{margin-top:18px}
-@media(max-width:900px){.claims{grid-template-columns:minmax(0,1fr);gap:40px}.anchors li{grid-template-columns:minmax(0,1fr) auto}.anchors li a{grid-column:1/-1}.anchors li{gap:2px 16px}}
+@media(max-width:900px){.claims{grid-template-columns:minmax(0,1fr);gap:40px}.anchors li{grid-template-columns:minmax(0,1fr) auto}.anchors li a{grid-column:1/-1}.anchors li .bar{order:9}.anchors li{gap:4px 16px}}
 </style>
 <section id="proof"><div class="wrap in">
   <div class="step" style="grid-template-columns:var(--gutter) minmax(0,1fr)"><span class="stop" style="margin-top:10px"></span><div>
@@ -285,22 +339,33 @@ curl -k https://localhost/health</pre></div>
 
 <style>
 .end{background:#000;color:#fff;padding-bottom:112px}
-.end h2{color:#fff;max-width:18ch}
+.end h2{color:#fff;max-width:12ch;font-size:clamp(44px,7.2vw,100px);letter-spacing:-.045em;line-height:.93}
 .end .text{color:#e6e9ee}
 .end .row{margin-top:32px}
 .end .btn{background:#fff;color:#000;border-color:#fff}
 .end .btn:hover{background:var(--line);color:#fff;border-color:var(--line)}
 .end .btn.plain{background:transparent;color:#fff}
+.end .cols{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:48px 72px;align-items:center}
+.first{--n:16px;color:#000;background:var(--field);padding:40px 48px;rotate:-5deg;
+  -webkit-mask:radial-gradient(circle var(--n) at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--n) at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;
+  mask:radial-gradient(circle var(--n) at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--n) at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
+.first h3{font-size:clamp(34px,3.6vw,50px);letter-spacing:-.035em;line-height:.98}
+.first p{margin:14px 0 24px;font-size:18px}
+.end .first .btn{background:#000;color:#fff;border-color:#000}
+.end .first .btn:hover{background:#fff;color:#000;border-color:#fff}
+@media(max-width:900px){.end .cols{grid-template-columns:minmax(0,1fr)}.first{padding:28px 32px;rotate:-3deg}}
 .end .stop{border-color:#fff;background:var(--line)}
 .end .cutoff.stop{background:var(--break)}
 </style>
-<section class="end"><div class="wrap in"><div class="step" style="grid-template-columns:var(--gutter) minmax(0,1fr)"><span class="stop" style="margin-top:10px"></span><div>
+<section class="end"><div class="wrap in"><div class="step" style="grid-template-columns:var(--gutter) minmax(0,1fr)"><span class="stop" style="margin-top:22px"></span><div class="cols"><div>
   <h2>Early, open, and built by one person</h2>
   <p class="text">GrantLayer is a developer preview. It runs in production for its own author, there is no hosted version, and it has had no independent security audit. If you run agents that touch real systems, I would like to hear what you would need.</p>
   <div class="row">
     <a class="btn" href="https://github.com/discodone/grantlayer/issues">Tell me on GitHub</a>
     <a class="btn plain" href="https://github.com/discodone/grantlayer/security/advisories">Report a vulnerability</a>
   </div>
+</div>
+<div class="first"><h3>Your agent’s first ticket</h3><p>From a fresh clone to a signed permission, step by step.</p><a class="btn" href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md">Open the quickstart</a></div>
 </div></div></div></section>
 </main>
 
