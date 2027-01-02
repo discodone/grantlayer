@@ -1,5 +1,6 @@
 """Tests for GL-043-A Policy Requirement / Grant Rule Pack Evaluator."""
 
+import datetime
 import unittest
 
 from backend.src.policy.policy_requirements import (
@@ -405,6 +406,124 @@ class TestDeadlines(unittest.TestCase):
                 self.assertEqual(
                     evaluate_deadlines({"deadlines": [{**deadline, "required": False}]}, None),
                     ("on_time", [], ["deadline_malformed"]),
+                )
+
+    def test_timely_submission_still_passes_when_evaluated_after_the_deadline(self):
+        result = evaluate_policy_requirements(
+            policy_pack=_make_policy_pack(deadlines=[
+                {"name": "submission_deadline", "dueAt": "2020-01-31T23:59:59Z", "required": True}
+            ]),
+            subject=_make_subject(submittedAt="2020-01-10T10:00:00Z"),
+            evidence_completeness={"complete": True},
+            compliance_gap_report={"overallStatus": "clear", "severity": "low"},
+            permission_result={"allowed": True},
+        )
+        self.assertEqual(result["blockers"], [])
+        self.assertEqual(result["evaluationStatus"], "passed")
+        self.assertEqual(result["deadlineStatus"], "on_time")
+
+
+class TestDeadlineReferenceTime(unittest.TestCase):
+    """Which point in time a deadline is compared with."""
+
+    DUE = "2026-06-30T12:00:00Z"
+    BEFORE_DUE = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
+    AFTER_DUE = datetime.datetime(2026, 9, 1, tzinfo=datetime.timezone.utc)
+
+    def _evaluate(self, subject, now, required=True, due=DUE):
+        pack = {"deadlines": [{"name": "call", "dueAt": due, "required": required}]}
+        return evaluate_deadlines(pack, subject, now=now)
+
+    def test_submitted_before_due(self):
+        for submitted in (
+            "2026-06-30T11:59:59Z",
+            "2026-06-30T12:00:00Z",  # exactly on the deadline
+            "2026-06-30T13:59:59+02:00",  # 11:59:59 UTC
+        ):
+            with self.subTest(submitted=submitted):
+                self.assertEqual(
+                    self._evaluate({"submittedAt": submitted}, self.AFTER_DUE),
+                    ("on_time", [], []),
+                )
+
+    def test_submitted_after_due(self):
+        for submitted in ("2026-06-30T12:00:01Z", "2026-06-30T11:30:00-02:00"):
+            with self.subTest(submitted=submitted):
+                subject = {"submittedAt": submitted}
+                self.assertEqual(
+                    self._evaluate(subject, self.AFTER_DUE),
+                    ("expired", ["deadline_expired:call"], []),
+                )
+                self.assertEqual(
+                    self._evaluate(subject, self.AFTER_DUE, required=False),
+                    ("expired_optional", [], ["deadline_expired:call"]),
+                )
+
+    def test_missing_submission_time_uses_evaluation_time(self):
+        for subject in (None, "not-a-dict", {}, {"submittedAt": None}):
+            with self.subTest(subject=subject):
+                self.assertEqual(self._evaluate(subject, self.BEFORE_DUE), ("on_time", [], []))
+                self.assertEqual(
+                    self._evaluate(subject, self.AFTER_DUE),
+                    ("expired", ["deadline_expired:call"], []),
+                )
+
+    def test_malformed_submission_time_fails_closed(self):
+        for submitted in (
+            "",
+            "   ",
+            "yesterday",
+            "2026-02-30T00:00:00Z",
+            "2026-06-01",  # no time zone, so not one point in time
+            "2026-06-01T10:00:00",
+            1780308000,
+            0,
+            False,
+            [],
+            {"at": "2026-06-01T10:00:00Z"},
+        ):
+            with self.subTest(submitted=submitted):
+                subject = {"submittedAt": submitted}
+                # The deadline is still open, so evaluation time would pass.
+                self.assertEqual(
+                    self._evaluate(subject, self.BEFORE_DUE),
+                    ("expired", ["submitted_at_malformed"], []),
+                )
+                self.assertEqual(
+                    self._evaluate(subject, self.BEFORE_DUE, required=False),
+                    ("expired_optional", [], ["submitted_at_malformed"]),
+                )
+
+    def test_future_submission_time_fails_closed(self):
+        subject = {"submittedAt": "2026-06-01T00:00:31Z"}
+        self.assertEqual(
+            self._evaluate(subject, self.BEFORE_DUE),
+            ("expired", ["submitted_at_in_future"], []),
+        )
+        self.assertEqual(
+            self._evaluate(subject, self.BEFORE_DUE, required=False),
+            ("expired_optional", [], ["submitted_at_in_future"]),
+        )
+
+    def test_small_clock_skew_is_not_a_future_submission(self):
+        self.assertEqual(
+            self._evaluate({"submittedAt": "2026-06-01T00:00:30Z"}, self.BEFORE_DUE),
+            ("on_time", [], []),
+        )
+
+    def test_clock_skew_does_not_extend_the_deadline(self):
+        at_due = datetime.datetime(2026, 6, 30, 12, 0, 0, tzinfo=datetime.timezone.utc)
+        self.assertEqual(
+            self._evaluate({"submittedAt": "2026-06-30T12:00:10Z"}, at_due),
+            ("expired", ["deadline_expired:call"], []),
+        )
+
+    def test_invalid_submission_time_is_irrelevant_without_a_deadline(self):
+        for deadlines in ([], [{"name": "call", "required": True}]):
+            with self.subTest(deadlines=deadlines):
+                self.assertEqual(
+                    evaluate_deadlines({"deadlines": deadlines}, {"submittedAt": "yesterday"}),
+                    ("none", [], []),
                 )
 
 

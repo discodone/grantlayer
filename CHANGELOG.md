@@ -19,6 +19,16 @@ retained for provenance; they are not current versions.
   were removed; the `gh-pages` branch has been deleted and nothing is served
   from it.
 
+### Deadlines are compared with the submission time
+- `POST /v1/policy-requirements/evaluate` compares deadlines with
+  `subject.submittedAt` if given, so a timely application no longer turns
+  `expired` when it is evaluated again after the deadline. Without
+  `submittedAt` the evaluation time is used, as before.
+- A `submittedAt` that is malformed, has no UTC offset or lies in the future now
+  blocks a required deadline. Until now the field was ignored.
+- A `dueAt` without UTC offset is reported as `deadline_malformed` instead of
+  causing a 500.
+
 ---
 
 ## [0.19.0] — 2026-06-18

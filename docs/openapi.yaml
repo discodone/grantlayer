@@ -2135,6 +2135,15 @@ paths:
       summary: Evaluate policy requirements
       description: |
         Evaluates a policy requirement rule pack against subject and context.
+
+        Deadlines: each `policyPack.deadlines[].dueAt` is compared with `subject.submittedAt`,
+        or with the evaluation time if `submittedAt` is missing or null. Both are ISO-8601
+        timestamps with a UTC offset. `submittedAt` is a claim of the caller; the server does
+        not verify it. If it is malformed or more than 30 seconds in the future, no deadline
+        counts as met and the result carries `submitted_at_malformed` or
+        `submitted_at_in_future` (blocker for a required deadline, warning for an optional one).
+        A malformed `dueAt` yields `deadline_malformed`, also as blocker or warning.
+
         Authorization: owner, grant_admin, auditor (operator mode) or admin token (legacy mode).
       operationId: evaluatePolicyRequirements
       requestBody:
@@ -3349,6 +3358,9 @@ components:
         deadlineStatus:
           type: string
           enum: [on_time, expired, expired_optional, none, missing]
+          description: |
+            `expired` and `expired_optional` also cover deadlines that could not be checked
+            because of an invalid `submittedAt`; `blockers` and `warnings` name the reason.
         amountStatus:
           type: string
           enum: [within_limit, above_limit, currency_mismatch, malformed, missing_subject_amount, missing_subject, none, missing]

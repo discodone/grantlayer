@@ -110,6 +110,37 @@ class TestPolicyRequirementsAPI(unittest.TestCase):
 
     # /policy-requirements/evaluate endpoint tests
 
+    def _evaluate_deadline(self, due_at, subject):
+        status, resp = self._run_handler(
+            "/v1/policy-requirements/evaluate",
+            auth="Bearer test-admin-token",
+            body={
+                "policyPack": {
+                    "policyPackId": "grant-policy-2020",
+                    "deadlines": [{"name": "call", "dueAt": due_at, "required": True}],
+                },
+                "subject": subject,
+            },
+        )
+        self.assertEqual(status, 200)
+        return resp["deadlineStatus"], resp["blockers"]
+
+    def test_deadline_is_compared_with_submission_time(self):
+        """A closed call stays on time for what was submitted before it closed."""
+        due = "2020-06-30T12:00:00Z"
+        self.assertEqual(
+            self._evaluate_deadline(due, {"submittedAt": "2020-06-01T00:00:00Z"}),
+            ("on_time", []),
+        )
+        self.assertEqual(
+            self._evaluate_deadline(due, {"submittedAt": "2020-07-01T00:00:00Z"}),
+            ("expired", ["deadline_expired:call"]),
+        )
+        self.assertEqual(
+            self._evaluate_deadline(due, {}),
+            ("expired", ["deadline_expired:call"]),
+        )
+
     def test_evaluate_endpoint_exists_and_returns_200_for_valid_request(self):
         """POST /policy-requirements/evaluate returns 200 for valid request."""
         status, resp = self._run_handler(

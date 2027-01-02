@@ -21,6 +21,10 @@ RECORD_VERSION = "gl-policy-requirements-v1"
 _EVALUATION_STATUSES = {"passed", "needs_review", "blocked", "incomplete", "unknown"}
 _READINESS_STATUSES = {"ready", "needs_review", "blocked", "insufficient_data"}
 
+# Tolerated difference between the caller's clock and ours before a submission
+# time counts as being in the future. Same default as the OIDC clock skew.
+_SUBMITTED_AT_CLOCK_SKEW = datetime.timedelta(seconds=30)
+
 _SECRET_KEY_FRAGMENTS = frozenset(
     [
         "token",
@@ -205,12 +209,35 @@ def evaluate_exclusions(
     return exclusion_violations, blockers, warnings
 
 
+def _resolve_deadline_reference(
+    subject: Optional[dict[str, Any]],
+    now: datetime.datetime,
+) -> tuple[datetime.datetime, Optional[str]]:
+    """Return the time a deadline is compared with, and why it is unusable.
+
+    That is the subject's submittedAt, or the evaluation time if none is given.
+    submittedAt is an unverified claim of the caller.
+    """
+    submitted_at = subject.get("submittedAt") if _is_dict(subject) else None
+    if submitted_at is None:
+        return now, None
+    submitted = _parse_iso(submitted_at)
+    if submitted is None:
+        return now, "submitted_at_malformed"
+    if submitted > now + _SUBMITTED_AT_CLOCK_SKEW:
+        return now, "submitted_at_in_future"
+    return submitted, None
+
+
 def evaluate_deadlines(
     policy_pack: dict[str, Any],
     subject: Optional[dict[str, Any]],
     now: Optional[datetime.datetime] = None,
 ) -> tuple[str, list[str], list[str]]:
-    """Evaluate deadlines.
+    """Evaluate deadlines against the submission time, or now if none is given.
+
+    Fail-closed: with a malformed or future submittedAt no deadline counts as
+    met, because falling back to now would hide that the input is wrong.
 
     Returns:
         (deadline_status, blockers, warnings)
@@ -225,7 +252,9 @@ def evaluate_deadlines(
     if not raw_deadlines:
         return "none", blockers, warnings
 
-    current_time = now or datetime.datetime.now(datetime.timezone.utc)
+    reference_time, reference_problem = _resolve_deadline_reference(
+        subject, now or datetime.datetime.now(datetime.timezone.utc)
+    )
     any_expired_required = False
     any_expired = False
     any_present = False
@@ -246,13 +275,14 @@ def evaluate_deadlines(
             else:
                 warnings.append("deadline_malformed")
             continue
-        if current_time > due_dt:
+        if reference_problem is not None or reference_time > due_dt:
+            reason = reference_problem or f"deadline_expired:{item.get('name', 'unknown')}"
             any_expired = True
             if is_required:
                 any_expired_required = True
-                blockers.append(f"deadline_expired:{item.get('name', 'unknown')}")
+                blockers.append(reason)
             else:
-                warnings.append(f"deadline_expired:{item.get('name', 'unknown')}")
+                warnings.append(reason)
 
     if not any_present:
         return "none", blockers, warnings
