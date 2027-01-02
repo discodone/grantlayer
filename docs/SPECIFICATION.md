@@ -74,12 +74,12 @@ underscore-prefixed chain metadata the exporter adds.
 - `seq` is a **deployment-global** monotone insertion counter, not
   per-workspace: on PostgreSQL it is populated by the column's BIGSERIAL-style
   sequence default (the insert deliberately omits `seq` so `nextval` fires —
-  `backend/src/audit/audit_log.py:317`); on SQLite it is computed in Python
-  under the process write lock (`audit_log.py:376`).
+  `backend/src/audit/audit_log.py:371`); on SQLite it is computed in Python
+  under the process write lock (`audit_log.py:430`).
 - Writes are serialized so `prev_hash` linkage and `seq` cannot interleave:
   PostgreSQL takes a transaction-scoped exclusive advisory lock
   `pg_advisory_xact_lock(6252)` before reading the latest `row_hash`
-  (`audit_log.py:418`, key constant at `audit_log.py:27`); SQLite uses a
+  (`audit_log.py:472`, key constant at `audit_log.py:27`); SQLite uses a
   process-local `RLock` (`audit_log.py:20-23`).
 - **The anchored total order is `seq` ascending** with `id` ascending as a
   formal tiebreak, NULL `seq` explicitly LAST: `_load_workspace_entries` orders
@@ -174,9 +174,18 @@ when non-null** (dual-mode rule so pre-tenant rows keep their stored hashes,
 Each insert reads the latest existing `row_hash` (deployment-wide, `NULL`
 skipped — `audit_log.py:37-52`) as `prev_hash`, computes
 `row_hash = SHA-256(_hash_payload(event, prev_hash))`, and stores both, all
-under the advisory lock (§3). Verification (`audit_log.py:272`) walks in `seq`
+under the advisory lock (§3). Verification (`audit_log.py:311`) walks in `seq`
 order (`ORDER BY (seq IS NULL), seq ASC, id ASC`), recomputes each hash, and
 checks each row's `prev_hash` equals its predecessor's `row_hash`.
+
+Hashing reads stored values in a normalized form (any non-zero `approved` is
+`true`, an empty `challenge_result` is `"legacy_mode"`, `seq` is cut to an
+integer), so both chains give the same hash for several raw values.
+Verification therefore also rejects raw values the writer never stores:
+`approved` and `challenge_present` must be 0 or 1, `challenge_result` and
+`grant_signature_result` non-empty text, `seq` an integer. `NULL` stays valid in
+all of these except `approved`, because rows older than the columns hold it. An
+export shows only the normalized values, so this check needs database access.
 
 ### 5.2 Export fold chain (anchored)
 
@@ -402,7 +411,7 @@ from the code, then decided explicitly rather than resolved silently.
    so a future `v` can be added without breaking conforming verifiers.
 2. **Public `/export` order vs anchored order.** The public export endpoint
    feeds the fold a `timestamp DESC, seq DESC`, limit-capped list
-   (`audit_log.py:497`, `audit_compliance.py:155-160`), while the anchored
+   (`audit_log.py:551`, `audit_compliance.py:155-160`), while the anchored
    head uses the full chain in `seq ASC` order (§3). A default `/export`
    download is internally consistent (its own `_chain_hash` lines verify) but
    its head will **not** equal any anchor. Verifying against an anchor

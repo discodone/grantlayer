@@ -11,6 +11,14 @@ retained for provenance; they are not current versions.
 
 ## [Unreleased]
 
+### Audit verification rejects non-canonical stored values
+- `GET /v1/audit/verify` and the chain verification report now fail when a
+  stored value was replaced by another one that reads the same (`approved` 9
+  instead of 1, `challenge_result` `''` instead of `legacy_mode`). Hashes,
+  exports and existing anchors are unchanged.
+- A stored value that cannot be hashed is now reported as a failure instead of
+  ending the verification with an error.
+
 ### Site hosting moved to GitHub Pages
 - The static marketing/verify site under `site/` now publishes to GitHub Pages
   via the `pages.yml` Actions workflow (`upload-pages-artifact` + `deploy-pages`),
