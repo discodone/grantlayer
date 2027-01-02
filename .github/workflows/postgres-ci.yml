@@ -46,6 +46,12 @@ jobs:
             --cov=backend/src --cov-report=term-missing --cov-fail-under=60 \
             -x --tb=short
 
+      - name: MCP guard tests (integrations/mcp-guard)
+        run: |
+          ruff check integrations/mcp-guard/
+          python3 -m mypy integrations/mcp-guard/mcp_guard.py
+          python3 -m pytest integrations/mcp-guard/tests -q --tb=short
+
   postgres-integration:
     runs-on: ubuntu-latest
     name: PostgreSQL 16 Integration Tests
