@@ -1,0 +1,36 @@
+name: Anchor verifier on every Python
+
+# The anchor hash depends on the exact output of Python's json.dumps(), so the
+# verifier has to give the same result on every supported version. These tests
+# need only the standard library, so nothing is installed.
+
+on:
+  push:
+    branches: [main, 'feature/**', 'gl-**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    name: Verifier (Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Run the verifier tests
+        run: |
+          python3 -m unittest -v \
+            backend.tests.test_frozen_verifier \
+            backend.tests.test_fold_golden_vectors.TestGoldenVectorsVerifier
