@@ -7,6 +7,7 @@ To run it somewhere else, copy that file instead of this one.
 
     python3 verify-anchor.py --ndjson export.ndjson \\
         --tx-id <cardano_tx_id> [--network preprod|mainnet] [--hmac-key KEY]
+        [--allow-longer-log]
     python3 verify-anchor.py --discover [--network preprod|mainnet]
 
 Exit codes: 0 verified, 1 failed, 2 wrong usage or the verifier file is missing.

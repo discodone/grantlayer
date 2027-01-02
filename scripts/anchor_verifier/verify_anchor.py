@@ -4,11 +4,18 @@
 WHAT THIS PROVES
     Given only (a) a GrantLayer NDJSON audit export and (b) public Cardano chain
     access, this script proves that THE EXPORT HAS NOT BEEN REWRITTEN SINCE THE
-    ANCHOR TIMESTAMP. It recomputes the export's hash-chain head from the file
+    BLOCK TIME OF THE ANCHOR. It recomputes the export's hash-chain head from the file
     alone and checks it — byte for byte — against the digest that was published
     on-chain at anchor time. Because the on-chain digest is immutable and no one
     (not even GrantLayer) can alter a confirmed transaction, a match means the
     file you hold is exactly the file that existed when the anchor was written.
+
+    The block time comes from the chain. The anchor also carries a time of its own
+    (payload key ``t``), but that is only GrantLayer's clock and proves nothing.
+
+    A log grows after it was anchored. With --allow-longer-log an older anchor is
+    checked against the first entries it covers, and the report says how many later
+    entries it does NOT cover. Without the option a longer log fails.
 
 WHAT THIS DOES NOT PROVE
     It does NOT prove the audit entries were correct, complete, or honest when
@@ -30,6 +37,7 @@ TRUST MODEL
 USAGE
     python3 verify-anchor.py --ndjson export.ndjson \\
         --tx-id <cardano_tx_id> [--network preprod|mainnet] [--hmac-key KEY]
+        [--allow-longer-log]
 
     python3 verify-anchor.py --discover [--network preprod|mainnet]
         List candidate anchor transactions (metadata label 923350) on the chain.
@@ -37,7 +45,8 @@ USAGE
     KOIOS_BASE_URL env var overrides the API base (e.g. for an offline stub).
 
 EXIT CODES
-    0  VERIFIED — the export's head matches the on-chain anchor.
+    0  VERIFIED — the export's head matches the on-chain anchor (with
+                  --allow-longer-log: the head of the entries it covers).
     1  FAILED   — with a precise reason (tx not found / head mismatch / count
                   mismatch / a named line whose chain hash is inconsistent).
 """
@@ -47,11 +56,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import hmac
+import http.client
 import json
 import sys
 import urllib.error
 import urllib.request
 from collections import Counter
+from datetime import datetime, timezone
 from typing import Any, NamedTuple, Optional
 
 
@@ -285,6 +296,24 @@ def fetch_onchain_payload(network: str, tx_id: str) -> Optional[dict[str, Any]]:
     return payload
 
 
+def fetch_block_time(network: str, tx_id: str) -> Optional[str]:
+    """Return the time and height of the block holding tx_id, or None.
+
+    Only shown, never part of the verdict, so any problem here means None."""
+    try:
+        rows = _http_json(
+            f"{_base_url(network)}/tx_info", json.dumps({"_tx_hashes": [tx_id]}).encode()
+        )
+        seconds, height = rows[0]["tx_timestamp"], rows[0]["block_height"]
+        moment = datetime.fromtimestamp(seconds, timezone.utc)
+        return f"{moment:%Y-%m-%dT%H:%M:%SZ} (block {height:d}, independent of GrantLayer)"
+    except (
+        VerifyError, OSError, http.client.HTTPException,
+        ValueError, TypeError, LookupError, OverflowError,
+    ):
+        return None
+
+
 def discover(network: str) -> list[dict[str, Any]]:
     """List transactions carrying the GrantLayer anchor label (discovery mode)."""
     url = f"{_base_url(network)}/tx_by_metalabel?_label={PROFILE.anchor_label}"
@@ -295,7 +324,13 @@ def discover(network: str) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # Verification                                                                #
 # --------------------------------------------------------------------------- #
-def verify(ndjson_path: str, tx_id: str, network: str, hmac_key: Optional[str]) -> None:
+def verify(
+    ndjson_path: str,
+    tx_id: str,
+    network: str,
+    hmac_key: Optional[str],
+    allow_longer_log: bool = False,
+) -> None:
     """Run the full keyless verification. Raises VerifyError on any failure."""
     warnings = Warnings()
     try:
@@ -328,11 +363,20 @@ def verify(ndjson_path: str, tx_id: str, network: str, hmac_key: Optional[str]) 
                 f"count mismatch: {data_count} data lines but manifest declares "
                 f"{manifest_count} — lines added or removed after export"
             )
-    if onchain_s != data_count:
-        raise VerifyError(
-            f"count mismatch: {data_count} data lines but chain attests "
-            f"s={onchain_s} — the export was truncated or padded after anchoring"
-        )
+    covered = data_count
+    if type(onchain_s) is int and 0 < onchain_s < data_count:
+        # The anchor is older than the log. Every line has passed its own check
+        # above; the anchor itself can only vouch for the first s of them.
+        if not allow_longer_log:
+            raise VerifyError(
+                _count_mismatch(data_count, onchain_s)
+                + "\nHINT: if the log only grew since this anchor, use "
+                f"--allow-longer-log to check the first {onchain_s} entries"
+            )
+        covered = onchain_s
+        recomputed_head = recompute_head(data[:covered])["final_hash"]
+    elif onchain_s != data_count:
+        raise VerifyError(_count_mismatch(data_count, onchain_s))
 
     # Head: the authoritative anti-rewrite check.
     if onchain_h != recomputed_head:
@@ -358,7 +402,15 @@ def verify(ndjson_path: str, tx_id: str, network: str, hmac_key: Optional[str]) 
         hmac_status = "OK (manifest signature valid)"
 
     _report_ok(
-        ndjson_path, tx_id, network, recomputed_head, data_count, onchain_t, hmac_status
+        ndjson_path, tx_id, network, recomputed_head, covered, data_count - covered,
+        fetch_block_time(network, tx_id), onchain_t, hmac_status,
+    )
+
+
+def _count_mismatch(data_count: int, onchain_s: Any) -> str:
+    return (
+        f"count mismatch: {data_count} data lines but chain attests "
+        f"s={onchain_s} — the export was truncated or padded after anchoring"
     )
 
 
@@ -375,23 +427,37 @@ def _report_ok(
     tx_id: str,
     network: str,
     head: str,
-    count: int,
+    covered: int,
+    not_covered: int,
+    block_time: Optional[str],
     onchain_t: Any,
     hmac_status: str,
 ) -> None:
+    what, verb, subject = "export", "matches", "this export has"
+    if not_covered:
+        what, verb = f"first {covered} entries", "match"
+        subject = f"the first {covered} entries have"
+    # Anyone can write a payload, so do not let it write control characters.
+    payload_time = str(onchain_t)
+    if not payload_time.isprintable():
+        payload_time = json.dumps(payload_time)
     print("=" * 68)
-    print("  VERIFIED — export matches the on-chain anchor")
+    print(f"  VERIFIED — {what} {verb} the on-chain anchor")
     print("=" * 68)
     print(f"  export file    : {ndjson_path}")
     print(f"  network        : cardano {network}")
     print(f"  tx id          : {tx_id}")
     print(f"  metadata label : {PROFILE.anchor_label}")
     print(f"  recomputed head: {head}")
-    print(f"  entry count    : {count} (matches on-chain s)")
-    print(f"  anchored at    : {onchain_t}")
+    print(f"  entry count    : {covered} (matches on-chain s)")
+    if not_covered:
+        print(f"  NOT covered    : {not_covered} later entries, this anchor proves nothing")
+        print("                   about them")
+    print(f"  block time     : {block_time or 'not available, so no independent time'}")
+    print(f"  payload time   : {payload_time} (GrantLayer's own clock, no proof)")
     print(f"  HMAC manifest  : {hmac_status}")
     print("-" * 68)
-    print("  PROVES : this export has not been rewritten since the anchor time.")
+    print(f"  PROVES : {subject} not been rewritten since the block time.")
     print("  DOES NOT PROVE: that the entries were correct or complete when")
     print("                  written — anchoring freezes a record, it does not")
     print("                  vouch for its original truthfulness.")
@@ -423,6 +489,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="OPTIONAL insider key to also verify the HMAC manifest signature",
     )
     parser.add_argument(
+        "--allow-longer-log",
+        action="store_true",
+        help="Accept a log that grew since the anchor: check only the entries it covers",
+    )
+    parser.add_argument(
         "--discover",
         action="store_true",
         help="List candidate anchor transactions on the chain and exit",
@@ -445,7 +516,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         parser.error("--ndjson and --tx-id are required (unless --discover)")
 
     try:
-        verify(args.ndjson, args.tx_id, args.network, args.hmac_key)
+        verify(
+            args.ndjson, args.tx_id, args.network, args.hmac_key, args.allow_longer_log
+        )
     except VerifyError as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         return 1

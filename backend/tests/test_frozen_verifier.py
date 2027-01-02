@@ -2,8 +2,13 @@
 
 fixtures/legacy_verify_anchor.py is the unchanged script from before the split.
 Old and new run on the same logs and must give the same exit code and the same
-output. The only allowed differences are the new WARNING lines on stderr, and a
-clean failure where the old script crashed on a line that is not a JSON object.
+output, except for these intended changes, which _expected() spells out exactly:
+  * new WARNING lines on stderr, and a HINT line when the log is longer than the
+    anchor;
+  * a clean failure where the old script crashed on a line that is no JSON object;
+  * the block time in the report, and the payload time no longer called "anchored
+    at";
+  * the new option --allow-longer-log in the help text.
 
 This file uses only the standard library and no GrantLayer code, so that it runs
 on every supported Python without installing anything:
@@ -25,6 +30,7 @@ import json
 import os
 import pathlib
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -51,6 +57,30 @@ _LABEL = "923350"
 _TX = "ab" * 32
 _TIME = "2026-07-14T11:18:01.574059Z"
 _KEY = "test-hmac-key"
+_BLOCK = {"tx_timestamp": 1784390921, "block_height": 13694777}
+_BLOCK_TIME = "2026-07-18T16:08:41Z (block 13694777, independent of GrantLayer)"
+
+
+def _expected(old_out: str, old_err: str) -> tuple[str, str]:
+    """What the new script must print where the old one printed this."""
+    out = re.sub(
+        r"^  anchored at    : (.*)$",
+        lambda m: f"  block time     : {_BLOCK_TIME}\n"
+        f"  payload time   : {m[1]} (GrantLayer's own clock, no proof)",
+        old_out, flags=re.M,
+    ).replace("rewritten since the anchor time.", "rewritten since the block time.")
+    longer = re.search(r"count mismatch: (\d+) data lines but chain attests s=(\d+) ", old_err)
+    if longer and 0 < int(longer[2]) < int(longer[1]):
+        old_err += ("HINT: if the log only grew since this anchor, use --allow-longer-log "
+                    f"to check the first {longer[2]} entries\n")
+    return out, old_err
+
+
+def _without_new_option(text: str) -> str:
+    """Help and usage text on one line, without the new option."""
+    text = " ".join(text.split()).replace(" [--allow-longer-log]", "")
+    return text.replace(" --allow-longer-log Accept a log that grew since the anchor: "
+                        "check only the entries it covers", "")
 
 
 def _load(path: pathlib.Path, name: str):
@@ -62,10 +92,12 @@ def _load(path: pathlib.Path, name: str):
 
 
 class _Koios:
-    """A local HTTP server in place of Koios. ``metadata`` maps tx id -> payload."""
+    """A local HTTP server in place of Koios. ``metadata`` maps tx id -> payload,
+    ``tx_info`` is the answer to every question about a transaction's block."""
 
     def __init__(self) -> None:
         self.metadata: dict = {}
+        self.tx_info: object = [_BLOCK]
         koios = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -85,6 +117,8 @@ class _Koios:
                 rows = []
                 if self.path == "/tx_metadata" and tx in koios.metadata:
                     rows = [{"tx_hash": tx, "metadata": {_LABEL: koios.metadata[tx]}}]
+                elif self.path == "/tx_info":
+                    rows = koios.tx_info
                 self._send(rows)
 
             def do_GET(self):
@@ -150,6 +184,7 @@ class _Base(unittest.TestCase):
 
     def setUp(self) -> None:
         self.koios.metadata = {}
+        self.koios.tx_info = [_BLOCK]
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = pathlib.Path(tmp.name)
@@ -191,9 +226,13 @@ class _Base(unittest.TestCase):
             self.assertEqual(new_code, 1)
             self.assertEqual(new_out, "")
             self.assertRegex("".join(rest), r"\AFAILED: line \d+: not a JSON object.*\n\Z")
+        elif "usage: " in old_out + old_err:
+            self.assertEqual(
+                (new_code, _without_new_option(new_out), _without_new_option(new_err)),
+                (old_code, " ".join(old_out.split()), " ".join(old_err.split())))
         else:
             self.assertEqual((new_code, new_out, "".join(rest)),
-                             (old_code, old_out, old_err))
+                             (old_code, *_expected(old_out, old_err)))
         return old_code, old_out, old_err
 
     def assert_same_log(self, *extra: str) -> tuple[object, str, str]:
@@ -344,8 +383,9 @@ class TestOldAgainstNew(_Base):
                 for script in (_LEGACY, _WRAPPER)
             )
             self.assertEqual(old.returncode, expected, old.stderr)
-            self.assertEqual((new.returncode, new.stdout, new.stderr),
-                             (old.returncode, old.stdout, old.stderr))
+            self.assertEqual(
+                (new.returncode, new.stdout.decode(), new.stderr.decode()),
+                (old.returncode, *_expected(old.stdout.decode(), old.stderr.decode())))
 
     def test_random_logs(self):
         """600 random logs from a fixed seed, most of them damaged."""
@@ -516,6 +556,115 @@ class TestWarnings(_Base):
         self.write([self.good[0], "{"])
         err = self.run_new()[2].splitlines()
         self.assertEqual([ln.split(":")[0] for ln in err], ["WARNING", "FAILED"])
+
+
+class TestLongerLog(_Base):
+    """An older anchor against a log that has grown since."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.good, self.hashes = _stamp(_entries(6))
+        self.footer = _manifest(self.hashes)
+        self.anchor(self.hashes[3], 4)
+
+    def check(self, lines: list, *extra: str) -> tuple[object, str, str]:
+        self.write(lines)
+        return self.run_new("--allow-longer-log", *extra)
+
+    def test_covers_the_first_entries_and_says_how_many_not(self):
+        code, out, err = self.check([*self.good, self.footer], "--hmac-key", _KEY)
+        self.assertEqual((code, err), (0, ""))
+        for text in ("VERIFIED — first 4 entries match the on-chain anchor",
+                     f"recomputed head: {self.hashes[3]}", "entry count    : 4 ",
+                     "NOT covered    : 2 later entries", "HMAC manifest  : OK",
+                     "PROVES : the first 4 entries have not been rewritten"):
+            self.assertIn(text, out)
+        self.assertNotIn("this export has not been rewritten", out)
+
+    def test_fails_without_the_option(self):
+        self.write(self.good)
+        code, out, err = self.run_new()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("count mismatch: 6 data lines but chain attests s=4", err)
+        self.assertIn("HINT: ", err)
+
+    def test_option_changes_nothing_when_the_lengths_agree(self):
+        self.write(self.good[:4])
+        self.assertEqual(self.run_new("--allow-longer-log"), self.run_new())
+        self.assertNotIn("NOT covered", self.run_new()[1])
+
+    def test_still_fails(self):
+        plain = _entries(6)
+        plain[1]["approved"] = False
+        edited_late = copy.deepcopy(self.good)
+        edited_late[5]["approved"] = False
+        cases = {
+            "shorter than the anchor": (self.good[:3], "count mismatch"),
+            "covered entry edited": (plain, "head mismatch"),
+            "covered entries reordered":
+                ([self.good[1], self.good[0], *self.good[2:]], "line 1: _prev_hash"),
+            "later entry edited": (edited_late, "line 6: _chain_hash mismatch"),
+            "later line is no entry": ([*self.good, "[]"], "line 7: not a JSON object"),
+            "footer with another count": ([*self.good[:5], self.footer], "manifest declares 6"),
+        }
+        for name, (lines, reason) in cases.items():
+            with self.subTest(case=name):
+                code, out, err = self.check(lines)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(reason, err)
+
+    def test_counts_that_cannot_be_a_prefix(self):
+        for s in (0, -1, True, "4", 4.5, None):
+            with self.subTest(s=s):
+                self.anchor(self.hashes[3], s)
+                code, _, err = self.check(self.good)
+                self.assertEqual(code, 1)
+                self.assertIn("count mismatch", err)
+
+    def test_mainnet_anchors_1_to_4_against_the_whole_fixture(self):
+        self.write(_MAINNET_LOG.read_text("utf-8").splitlines())
+        for epoch, tx, s, h in _MAINNET_ANCHORS:
+            with self.subTest(anchor=epoch):
+                self.koios.metadata = {tx: {"h": h, "s": s, "t": _TIME}}
+                code, out, _ = self.run_main(
+                    self.new, "--ndjson", str(self.log), "--tx-id", tx,
+                    "--network", "mainnet", "--allow-longer-log")
+                self.assertEqual(code, 0)
+                self.assertIn(h, out)
+                self.assertEqual(f"NOT covered    : {29 - s} later" in out, s < 29)
+
+
+class TestBlockTime(_Base):
+    def setUp(self) -> None:
+        super().setUp()
+        good, self.hashes = _stamp(_entries(2))
+        self.write(good)
+        self.anchor(self.hashes[-1], 2)
+
+    def test_both_times_are_labelled(self):
+        out = self.run_new()[1]
+        self.assertIn(f"  block time     : {_BLOCK_TIME}\n", out)
+        self.assertIn(
+            f"  payload time   : {_TIME} (GrantLayer's own clock, no proof)\n", out)
+
+    def test_missing_block_time_does_not_change_the_verdict(self):
+        for answer in ([], {}, None, "text", [None], [{}], [{"tx_timestamp": 1}],
+                       [{**_BLOCK, "tx_timestamp": "soon"}],
+                       [{**_BLOCK, "tx_timestamp": 10**30}],
+                       [{**_BLOCK, "block_height": "\n  VERIFIED"}]):
+            with self.subTest(answer=answer):
+                self.koios.tx_info = answer
+                code, out, err = self.run_new()
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn(
+                    "  block time     : not available, so no independent time\n", out)
+
+    def test_payload_time_cannot_forge_a_report_line(self):
+        self.anchor(self.hashes[-1], 2, "now\n  block time     : 2020-01-01T00:00:00Z")
+        out = self.run_new()[1]
+        self.assertEqual(
+            [ln for ln in out.splitlines() if ln.startswith("  block time")],
+            [f"  block time     : {_BLOCK_TIME}"])
 
 
 class TestIndependence(_Base):

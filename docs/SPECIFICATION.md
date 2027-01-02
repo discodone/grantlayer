@@ -114,17 +114,17 @@ canonicals are JSON texts produced with the semantics of Python's
 ### 4.1 Export-fold entry canonical (the anchored one)
 
 Definition: `audit_compliance.py:52-71` (`_entry_canonical`), independently
-re-implemented at `scripts/anchor_verifier/verify_anchor.py:108-120` (`entry_canonical`).
+re-implemented at `scripts/anchor_verifier/verify_anchor.py:119-131` (`entry_canonical`).
 
 Given one export entry (a JSON object):
 
 1. **Drop every key that starts with `_`** (the exporter's chain metadata:
    `_chain_hash`, `_prev_hash`; the manifest's `_type` etc. — verifier side
-   `verify_anchor.py:115`; export side operates pre-insertion at
+   `verify_anchor.py:126`; export side operates pre-insertion at
    `audit_compliance.py:92`).
 2. **Omit forward-only fields whose value is null.** The allow-list is
    exactly `("constraint_violation", "reason_code")` — `audit_compliance.py:60`,
-   `verify_anchor.py:96`. This is **not** "drop every null": every other
+   `verify_anchor.py:107`. This is **not** "drop every null": every other
    field with a null value (`matched_grant_id`, `challenge_id`, `tenant_id`,
    `scope`, `prev_hash`, …) **stays in the canonical as `null`**. A key that
    is *absent* from the entry (e.g. `reason_code` in exports produced before
@@ -196,7 +196,7 @@ export shows only the normalized values, so this check needs database access.
 
 Primitive (single shared definition on the backend:
 `audit_compliance.py:80-96` `_iter_chain`; verifier:
-`verify_anchor.py:123-125,219-247`):
+`verify_anchor.py:134-136,230-258`):
 
 ```
 GENESIS = "0" * 64                                  # 64 ASCII zeros
@@ -210,7 +210,7 @@ The previous hash is concatenated as its **64-char lowercase hex string**,
 not as raw bytes. Each exported data line additionally carries
 `_chain_hash` (its own entry hash) and `_prev_hash` (the running value before
 it) — `audit_compliance.py:198` — which let a verifier name the exact broken
-line rather than only detecting "head differs" (`verify_anchor.py:226-246`).
+line rather than only detecting "head differs" (`verify_anchor.py:237-257`).
 
 ### 5.3 Export file format (NDJSON)
 
@@ -220,11 +220,11 @@ One JSON object per line (`ensure_ascii=True`):
 - 1 **manifest footer**: `{"_type": "manifest", "_entry_count": N,
   "_final_hash": <head>, "_hmac_signature": <hex>}` —
   `audit_compliance.py:205-209`. Data after the footer is a verification
-  error (`verify_anchor.py:212-214`).
+  error (`verify_anchor.py:223-225`).
 - `_hmac_signature` = HMAC-SHA-256 over the newline-joined list of all entry
   hashes (`audit_compliance.py:114-117`), keyed by GrantLayer's private audit
   HMAC key. It is an **optional insider check only** — anchor verification
-  neither needs nor uses it (`verify_anchor.py:346-358`).
+  neither needs nor uses it (`verify_anchor.py:390-402`).
 
 ---
 
@@ -240,7 +240,7 @@ are the *same functions* on the backend (`_iter_chain` /
 `recompute_head_from_records` are shared — `audit_compliance.py:80`
 docstring), and the standalone verifier is a **deliberate, independent
 re-implementation** of the identical algorithm
-(`verify_anchor.py:58-100`). The two implementations are held
+(`verify_anchor.py:69-111`). The two implementations are held
 byte-identical by the golden vectors (§9): a drift in either direction fails
 its test.
 
@@ -267,10 +267,10 @@ input ordering of the public `/export` endpoint's DEFAULT mode; the
   anchor-run wall-clock time, **not** any event timestamp.
 - **Cardano metadata label: `923350`** (`anchoring/models.py:19`; integer key
   on-chain, string key `"923350"` in Koios JSON responses —
-  `verify_anchor.py:90`).
+  `verify_anchor.py:101`).
 - **Extra-key tolerance (decided 2026-07-25):** verifiers MUST read only
   `h`, `s`, `t` and tolerate unknown additional keys in the payload map — the
-  reference implementation already behaves this way (`verify_anchor.py:318-320`
+  reference implementation already behaves this way (`verify_anchor.py:353-355`
   reads the three keys and ignores the rest). A future format revision may add
   keys (e.g. a version marker `v`) without breaking conforming verifiers.
 - Embedding: a metadata-only mainnet transaction; the payload map is placed
@@ -295,7 +295,7 @@ Reference implementation: `scripts/anchor_verifier/verify_anchor.py` (started by
 `scripts/verify-anchor.py`) — Python stdlib only, no
 GrantLayer imports, no Cardano library; chain access via the keyless public
 Koios API. Given an export file and a transaction id
-(`verify_anchor.py:298-362`):
+(`verify_anchor.py:327-407`):
 
 1. **Parse** the NDJSON: collect data lines; the `_type == "manifest"` line is
    the footer; any data line after it fails.
@@ -304,13 +304,18 @@ Koios API. Given an export file and a transaction id
    is named precisely.
 3. **Fetch the on-chain payload**: `POST {koios}/tx_metadata` with the tx
    hash; read `metadata["923350"]` → `{h, s, t}`
-   (`verify_anchor.py:274-285`). Discovery of candidate anchor transactions:
-   `GET {koios}/tx_by_metalabel?_label=923350` (`verify_anchor.py:288-292`).
+   (`verify_anchor.py:285-296`). Discovery of candidate anchor transactions:
+   `GET {koios}/tx_by_metalabel?_label=923350` (`verify_anchor.py:317-321`).
 4. **Check counts**: data-line count must equal on-chain `s` (closes tail
-   truncation) and, if a manifest is present, its `_entry_count` too.
+   truncation) and, if a manifest is present, its `_entry_count` too. A log that
+   grew after the anchor has more lines than `s`. The head of its first `s`
+   lines is still the anchored head, so a verifier may check only those, if it
+   says that the later lines are not covered (`--allow-longer-log`).
 5. **Check the head**: recomputed head must equal on-chain `h` byte-for-byte.
    This is the authoritative anti-rewrite check.
-6. Exit 0 with a report, or exit 1 with the precise failure.
+6. Exit 0 with a report, or exit 1 with the precise failure. The report's
+   independent time is the block time (`POST {koios}/tx_info`); `t` is only
+   GrantLayer's own clock.
 
 An implementer in another language needs: SHA-256, a JSON serializer capable
 of §4.1's exact output (sorted keys, `", "`/`": "` separators, `\uXXXX`
@@ -345,7 +350,8 @@ $ python3 scripts/verify-anchor.py --ndjson <epoch1-export>.ndjson \
   VERIFIED — export matches the on-chain anchor
   recomputed head: 9c00b97663d46445b02058bb56bf8fd18997c30a457628be00061f3096d00969
   entry count    : 7 (matches on-chain s)
-  anchored at    : 2026-07-18T16:08:33.066986Z
+  block time     : 2026-07-18T16:08:41Z (block 13694777, independent of GrantLayer)
+  payload time   : 2026-07-18T16:08:33.066986Z (GrantLayer's own clock, no proof)
 $ echo $?
 0
 ```

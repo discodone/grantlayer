@@ -9,6 +9,13 @@ python3 verify_anchor.py --ndjson export.ndjson --tx-id <cardano_tx_id> --networ
 
 `scripts/verify-anchor.py` starts the same file, with the same options, output and exit codes.
 
+A log grows after it was anchored. To check an older anchor against a longer log, add
+`--allow-longer-log`: the verifier then checks the entries the anchor covers and says how many later
+entries it does not cover. Without the option a longer log fails.
+
+The report shows two times. The block time comes from the chain. The payload time is only GrantLayer's
+own clock and proves nothing.
+
 ## The profile `grantlayer-export-v1` is frozen
 
 Anchors on the chain carry no format version and cannot be changed. The hash rules they were made with
