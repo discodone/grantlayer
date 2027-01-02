@@ -73,13 +73,15 @@ class TestGrantServiceUnit:
         with patch("backend.src.grants.grant_service._sign_grant") as mock_sign, \
              patch("backend.src.grants.grant_service._audit_log") as mock_audit:
             mock_sign.return_value = ("sig_hex", "hash_hex", "key_id")
-            result = self.svc.create_grant(grant, "t1", "w1")
+            result = self.svc.create_grant(grant, "t1", "w1", issued_by="op1")
 
         assert result.signature == "sig_hex"
         assert result.payload_hash == "hash_hex"
         assert result.signing_key_id == "key_id"
         self.repo.create.assert_called_once_with(grant, "t1", "w1")
-        mock_audit.append_event.assert_called_once()
+        # One event about the grantee, one about the issuer.
+        subjects = [c.args[0].subject_id for c in mock_audit.append_event.call_args_list]
+        assert subjects == ["agent-1", "op1"]
 
     def test_create_grant_sets_operator_id_as_created_by(self):
         from backend.src.core.models import Grant
@@ -97,7 +99,9 @@ class TestGrantServiceUnit:
         with patch("backend.src.grants.grant_service._sign_grant") as mock_sign, \
              patch("backend.src.grants.grant_service._audit_log"):
             mock_sign.return_value = ("s", "h", "k")
-            result = self.svc.create_grant(grant, "t1", "w1", operator_id="op-override")
+            result = self.svc.create_grant(
+                grant, "t1", "w1", operator_id="op-override", issued_by="op-override"
+            )
 
         assert result.created_by == "op-override"
 

@@ -129,7 +129,9 @@ class _Base(unittest.TestCase):
         )
         with get_session_maker()() as session:
             svc = GrantService(repo=SqlAlchemyGrantRepository(session), session=session)
-            svc.create_grant(grant, tenant_id=_TENANT, workspace_id=_WS)
+            svc.create_grant(
+                grant, tenant_id=_TENANT, workspace_id=_WS, issued_by="tester"
+            )
             session.commit()
         return grant.id
 
