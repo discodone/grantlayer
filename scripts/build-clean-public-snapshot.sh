@@ -209,6 +209,8 @@ PUBLIC_EXPORT_EXCLUDE=(
     # excluded from the public snapshot. Publishing this workflow causes spurious CI
     # failures on the public GitHub repository.
     ".github/workflows/postgres-ci.yml"
+    # Nightly stability workflow: runs backend/tests/, same reason as above.
+    ".github/workflows/nightly.yml"
     # GL-162C: CI compatibility validation test and artifact (internal — excluded to
     # keep the public snapshot free of backend test infrastructure references)
     "backend/tests/test_gl162c_public_snapshot_ci_compatibility.py"
