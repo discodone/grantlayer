@@ -4,10 +4,14 @@ from .client import AsyncGrantLayerClient, GrantLayerClient
 from .exceptions import (
     GrantLayerAuthError,
     GrantLayerConnectionError,
+    GrantLayerDeniedError,
     GrantLayerError,
     GrantLayerHTTPError,
     GrantLayerNotFoundError,
     GrantLayerRateLimitError,
+    GrantLayerResponseError,
+    GrantLayerServerError,
+    GrantLayerTimeoutError,
     GrantLayerValidationError,
 )
 from .models import (
@@ -18,6 +22,7 @@ from .models import (
     GrantRequest,
     Operator,
     PolicyRequirement,
+    ResultPage,
     WebhookSubscription,
 )
 
@@ -32,6 +37,11 @@ __all__ = [
     "GrantLayerValidationError",
     "GrantLayerConnectionError",
     "GrantLayerRateLimitError",
+    "GrantLayerDeniedError",
+    "GrantLayerServerError",
+    "GrantLayerResponseError",
+    "GrantLayerTimeoutError",
+    "ResultPage",
     "Grant",
     "GrantRequest",
     "GrantExecution",
