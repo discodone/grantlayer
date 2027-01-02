@@ -32,20 +32,20 @@ import sys
 from typing import Any, Dict, Optional
 
 # ---------------------------------------------------------------------------
-# Path injection — locate sdk/python relative to this file's repo root
-# examples/langgraph_langchain/ → ../../ → repo root → sdk/python
+# Path injection — use the standard-library-only client that ships next to this
+# example: examples/sdk_prototype/python/grantlayer_client.py
 # ---------------------------------------------------------------------------
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_SDK_PATH = os.path.join(_REPO_ROOT, "sdk", "python")
-if _SDK_PATH not in sys.path:
-    sys.path.insert(0, _SDK_PATH)
+_EXAMPLES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_CLIENT_PATH = os.path.join(_EXAMPLES_DIR, "sdk_prototype", "python")
+if _CLIENT_PATH not in sys.path:
+    sys.path.insert(0, _CLIENT_PATH)
 
-# Import GL-147 SDK (standard library only, no network at import time)
+# Standard library only, no network at import time. The published SDK (sdk/)
+# needs httpx and pydantic, which this example deliberately avoids.
 from grantlayer_client import (  # noqa: E402
     GrantLayerClient,
     GrantLayerClientError,
     GrantLayerHTTPError,
-    GrantLayerJSONError,
 )
 
 
@@ -102,7 +102,7 @@ def preflight_grantlayer(
 
     try:
         health_resp = client.health()
-        ready_resp = client.ready()
+        ready_resp = client.readiness()
         return {
             "status": "ok",
             "mode": "execute",
@@ -217,7 +217,7 @@ def run_local_workflow(
     reachable, returns a safe error dict without exposing the token.
 
     Args:
-        base_url: Local backend URL, e.g. http://127.0.0.1:8000
+        base_url: Local backend URL, e.g. http://127.0.0.1:8765
         token:    Optional bearer token (admin or operator).  Never logged.
         execute:  If False, behaves identically to run_dry_run_workflow().
     """
@@ -271,8 +271,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--base-url",
-        default="http://127.0.0.1:8000",
-        help="GrantLayer backend URL (default: http://127.0.0.1:8000)",
+        default="http://127.0.0.1:8765",
+        help="GrantLayer backend URL (default: http://127.0.0.1:8765)",
     )
     p.add_argument(
         "--token",

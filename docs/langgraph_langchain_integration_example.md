@@ -2,7 +2,7 @@
 
 **Status:** developer-preview — local example only  
 **Issue:** GL-148  
-**Requires:** GL-146 quickstart completed, GL-147 SDK available  
+**Requires:** GL-146 quickstart completed  
 **Tenant isolation:** not implemented  
 **Production SaaS readiness:** not claimed  
 
@@ -11,17 +11,18 @@
 ## 1. What this example demonstrates
 
 This example shows how GrantLayer can act as a **policy, evidence, and audit
-boundary** inside an AI-agent workflow.  Using the GL-147 Python SDK, you can
-call GrantLayer from any agent framework that can invoke a Python function.
+boundary** inside an AI-agent workflow.  Using the standard-library-only client
+that ships in `examples/sdk_prototype/python/`, you can call GrantLayer from any
+agent framework that can invoke a Python function.
 
 Specifically the example demonstrates:
 
-- **SDK preflight** — checking GrantLayer health and readiness before the
+- **Client preflight** — checking GrantLayer health and readiness before the
   agent makes a grant decision
 - **Agent state construction** — building the minimal state dict that
   represents a pending grant request
 - **Grant decision context** — preparing the request bodies your agent would
-  send to `/demo-action` and `/grants`
+  send to `/v1/exercise` and `/v1/grants`
 - **Dry-run agent flow** — running the entire workflow without a live backend
   or any network call
 - **Optional local backend execution** — running against a locally started
@@ -56,15 +57,15 @@ Specifically the example demonstrates:
 Follow `docs/ten_minute_quickstart.md` to clone the repo, create a virtual
 environment, install dependencies, and verify the backend starts.
 
-**Step 2 — Confirm the GL-147 SDK is present**
+**Step 2 — Confirm the example client is present**
 
 ```bash
-ls sdk/python/grantlayer_client.py
-ls sdk/python/README.md
+ls examples/sdk_prototype/python/grantlayer_client.py
 ```
 
-Both files must exist.  The SDK is imported directly from the repo; no
-`pip install` step is needed.
+The client is imported directly from the repo; no `pip install` step is needed.
+For your own code, use the published SDK instead (`sdk/README.md`). It needs
+`httpx` and `pydantic` and has a different API from this example client.
 
 **Step 3 — (Optional) Start the local backend**
 
@@ -79,7 +80,7 @@ python3 -m backend
 Verify it is running:
 
 ```bash
-curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8765/health
 # → {"status": "ok", "service": "GrantLayer", "check": "liveness"}
 ```
 
@@ -116,7 +117,7 @@ Expected output (abbreviated):
 
 ## 5. Local backend usage
 
-With the backend running on `http://127.0.0.1:8000`, pass `--execute` to make
+With the backend running on `http://127.0.0.1:8765`, pass `--execute` to make
 real HTTP calls:
 
 ```bash
@@ -127,7 +128,7 @@ With a custom URL:
 
 ```bash
 python3 examples/langgraph_langchain/grantlayer_agent_example.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8765 \
   --execute
 ```
 
@@ -135,13 +136,13 @@ With an optional placeholder token (never use real production tokens here):
 
 ```bash
 python3 examples/langgraph_langchain/grantlayer_agent_example.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8765 \
   --token dev-placeholder-token \
   --execute
 ```
 
 > **Security note:** The token is passed via `--token` and injected into the
-> `Authorization: Bearer` header by the GL-147 SDK.  It is never printed,
+> `Authorization: Bearer` header by the example client.  It is never printed,
 > logged, or included in the output dict.
 
 ---
@@ -188,10 +189,10 @@ LangGraph `StateGraph` node:
 # )
 ```
 
-### Keep GrantLayer calls behind the SDK wrapper
+### Keep GrantLayer calls behind a client wrapper
 
 Do not call GrantLayer endpoints directly with `requests` or `httpx` in
-production agent code.  The GL-147 SDK handles:
+production agent code.  The client handles:
 
 - Bearer token injection (without leaking the token in exceptions)
 - JSON serialisation / deserialisation
@@ -214,7 +215,7 @@ except GrantLayerClientError as exc:
 
 - Never log `state["token"]` or any `Authorization` header value.
 - Pass the token only to `GrantLayerClient(base_url, token=token)`.
-- The SDK strips the token from all exception messages.
+- The client never puts the token into exception messages.
 
 ---
 
@@ -237,13 +238,14 @@ except GrantLayerClientError as exc:
 
 ### Import error: `ModuleNotFoundError: No module named 'grantlayer_client'`
 
-The script injects `sdk/python/` into `sys.path` automatically when run from
-the repo root.  If you run it from a different directory, ensure the repo root
-is on `PYTHONPATH`:
+The script adds `examples/sdk_prototype/python/` to `sys.path` relative to its own
+location, so it runs from any directory.  This error means the script was copied
+out of the repo.  Keep the two directories together, or put the client on
+`PYTHONPATH`:
 
 ```bash
-PYTHONPATH=/path/to/grantlayer-mvp python3 \
-  /path/to/grantlayer-mvp/examples/langgraph_langchain/grantlayer_agent_example.py
+PYTHONPATH=/path/to/grantlayer/examples/sdk_prototype/python python3 \
+  /path/to/grantlayer_agent_example.py
 ```
 
 ### `connection_error` in execute mode
@@ -262,7 +264,8 @@ Then retry with `--execute`.
   public and do not require a token.
 - If you receive `HTTP 401` or `HTTP 403`, check that the token matches the
   `ADMIN_TOKEN` or operator token configured in the backend environment.
-- See the GL-147 SDK README (`sdk/python/README.md`) for authentication modes.
+- See the client README (`examples/sdk_prototype/python/README.md`) for
+  authentication modes.
 
 ### JSON/HTTP errors
 

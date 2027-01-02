@@ -271,7 +271,45 @@ class TestGl148DryRunWorkflow(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Example script text — references GL-147 SDK, no fake real secrets
+# Execute mode against a fake transport — dry-run never calls the client, so
+# only this catches a client API that no longer matches the example
+# ---------------------------------------------------------------------------
+
+class TestGl148ExecutePreflight(unittest.TestCase):
+    TOKEN = "synthetic-test-token"
+
+    def setUp(self):
+        self.mod = _load_example()
+        self.transport = sys.modules["grantlayer_client"].FakeTransport()
+        self.client = self.mod.GrantLayerClient(
+            "http://fake", token=self.TOKEN, _transport=self.transport
+        )
+
+    def _preflight(self):
+        state = self.mod.build_sample_agent_state()
+        return self.mod.preflight_grantlayer(state, client=self.client, execute=True)
+
+    def test_execute_preflight_calls_health_and_readiness(self):
+        self.transport.add_response(200, {"status": "ok"})
+        self.transport.add_response(200, {"status": "ready"})
+        result = self._preflight()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["health"], {"status": "ok"})
+        self.assertEqual(result["readiness"], {"status": "ready"})
+        self.assertEqual(
+            [call.full_url for call in self.transport.calls],
+            ["http://fake/health", "http://fake/readiness"],
+        )
+
+    def test_execute_preflight_http_error_does_not_expose_token(self):
+        self.transport.add_error(401, {"error": "unauthorized"})
+        result = self._preflight()
+        self.assertEqual(result["status"], "http_error")
+        self.assertNotIn(self.TOKEN, json.dumps(result))
+
+
+# ---------------------------------------------------------------------------
+# Example script text — references the client, no fake real secrets
 # ---------------------------------------------------------------------------
 
 class TestGl148ExampleText(unittest.TestCase):

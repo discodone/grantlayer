@@ -56,7 +56,7 @@ class TestGL169ReadmePublicPolish(unittest.TestCase):
 
     def test_readme_has_public_facing_description_and_status(self):
         for phrase in [
-            "grantlayer is a verification, audit, and compliance layer",
+            "grantlayer is access-grant and authorization infrastructure",
             "developer preview",
             "local evaluation and controlled pilot only",
             "not production saas",
