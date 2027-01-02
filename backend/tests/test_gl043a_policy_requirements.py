@@ -394,6 +394,19 @@ class TestDeadlines(unittest.TestCase):
         self.assertEqual(result["evaluationStatus"], "passed")
         self.assertEqual(result["deadlineStatus"], "on_time")
 
+    def test_due_date_without_time_zone_is_malformed(self):
+        for due_at in ("2099-12-31", "2099-12-31T23:59:59"):
+            with self.subTest(due_at=due_at):
+                deadline = {"name": "call", "dueAt": due_at, "required": True}
+                self.assertEqual(
+                    evaluate_deadlines({"deadlines": [deadline]}, None),
+                    ("expired", ["deadline_malformed"], []),
+                )
+                self.assertEqual(
+                    evaluate_deadlines({"deadlines": [{**deadline, "required": False}]}, None),
+                    ("on_time", [], ["deadline_malformed"]),
+                )
+
 
 # ──────────────────────────────────────────────
 # Missing inputs

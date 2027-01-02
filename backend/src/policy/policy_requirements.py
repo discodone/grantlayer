@@ -75,13 +75,19 @@ def _sanitize_context(context: Any) -> Optional[dict[str, Any]]:
     return safe
 
 
-def _parse_iso(ts: str) -> Optional[datetime.datetime]:
+def _parse_iso(ts: Any) -> Optional[datetime.datetime]:
+    """Parse an ISO-8601 timestamp with a UTC offset, or return None.
+
+    A value without an offset is rejected rather than read as UTC: guessing the
+    zone would move a deadline by hours, and a bare date by up to a day.
+    """
     try:
         if ts.endswith("Z"):
             ts = ts[:-1] + "+00:00"
-        return datetime.datetime.fromisoformat(ts)
+        parsed = datetime.datetime.fromisoformat(ts)
     except (ValueError, TypeError, AttributeError):
         return None
+    return parsed if parsed.utcoffset() is not None else None
 
 
 # ──────────────────────────────────────────────
