@@ -1,89 +1,86 @@
-# Claude Code PreToolUse witness hook (log-only)
+# Record what Claude Code does
 
-`pretooluse_witness.py` witnesses every real tool call a Claude Code session
-makes by exercising the same `/v1/exercise` decision endpoint the product
-hardens. It is **log-only**: the decision (approved / denied / unavailable)
-is appended to a local log and the tool call **always proceeds**. The hook
-never blocks — not on a denial, not on an error, not on a timeout, not on a
-rate limit. Enforcement would be a separate, explicitly gated decision.
+A hook that writes every tool call Claude Code makes (`Bash`, `Edit`,
+`mcp__server__tool`, ...) to a GrantLayer log on your machine. The entries are
+hash-chained, so a later change to one of them shows up.
 
-**Status: built, NOT installed, NOT activated.** The API key it needs does
-not exist yet (deliberately — see the gated step below).
+- **It only records.** It runs in the background and cannot block or slow down a
+  tool call, even if the server is down or this folder is gone.
+- **It records tool names, not content.** Commands, paths and file contents are
+  neither sent nor logged.
 
-## What is witnessed — and what is not
+## Set up
 
-| Witnessed | Never witnessed |
-|---|---|
-| Tool name (e.g. `Bash`, `Edit`, `mcp__server__tool`) | Tool **arguments** — not raw, not hashed |
-| Decision + audit event id | File paths, file contents, secrets |
-
-Arguments may contain paths, file contents, and secrets; the audit chain is
-periodically anchored on-chain, which makes any leak permanent. The hook
-parses the stdin event only for `tool_name` and deliberately never touches
-`tool_input`.
-
-## Availability constraints
-
-- Every HTTP call has a **1-second timeout** (2 calls per tool call, so a
-  dead API costs at most ~2s and only until the next log line; a healthy
-  local API answers in ~10 ms).
-- **Rate limit:** the free tier allows **100 requests/min per workspace**,
-  and the hook spends 2 requests (challenge + exercise) per tool call — a
-  busy session (>50 tool calls/min) will hit 429. A 429 means the witness is
-  **unavailable for that call** (logged `rate_limited`); it is never treated
-  as a denial, and the tool call proceeds. Consequence: under burst load the
-  witness log has honest gaps. Raising the workspace tier or an exemption
-  for the hook's workspace would close them; that is a product decision.
-- Any 400/401/5xx/parse failure is likewise logged `unavailable`, never
-  `denied`. Only a real answer from `/v1/exercise` (200 `approved:false` or
-  403) is logged as `denied` — and still allows the call.
-
-## Activation requirements (all gated, none done)
-
-1. **Create the subject-bound API key** (gl-393: `/v1/exercise` refuses
-   unbound keys, so the binding is mandatory). Regular endpoint, no manual
-   DB write — the creation is then chain-witnessed:
-   `POST /v1/api-keys` with an operator JWT and `X-Workspace-Id`, body
-   `{"name": "claude-code-agent", "scopes": ["read_write"], "subjectId": "claude-code-agent"}`.
-   Save the response to `~/grantlayer-ops/claude-hook-agent.key.json`,
-   mode 600. **This step needs Anton's explicit go.**
-2. **Create a grant** for subject `claude-code-agent` covering the tool
-   actions to be approved (`action` = tool name, `resource` =
-   `claude-code/tool`). Without one, every call is witnessed as `denied` —
-   harmless in log-only mode, but the log then measures grant coverage, not
-   activity.
-3. **Register the hook** in `~/.claude/settings.json`:
-
-   ```json
-   {
-     "hooks": {
-       "PreToolUse": [
-         {
-           "matcher": "*",
-           "hooks": [
-             {
-               "type": "command",
-               "command": "python3 /home/adminuser/projects/grantlayer-mvp/integrations/claude-code-hook/pretooluse_witness.py",
-               "timeout": 5
-             }
-           ]
-         }
-       ]
-     }
-   }
-   ```
-
-4. **Decide the rate-limit posture** (see above) before relying on the log
-   for anything, and accept ~2 extra API requests per tool call against the
-   live instance.
-
-## Manual smoke test (safe, no key required)
+You need Python 3.11+ and a current Claude Code. Tested on Linux.
 
 ```bash
-echo '{"tool_name":"Bash","tool_input":{"command":"secret --not-logged"}}' \
-  | python3 integrations/claude-code-hook/pretooluse_witness.py; echo "exit=$?"
-tail -1 ~/grantlayer-ops/claude-hook-decisions.log
+git clone https://github.com/discodone/grantlayer.git && cd grantlayer
+python3 -m venv .venv
+.venv/bin/pip install --no-deps -r requirements.lock
+.venv/bin/python integrations/claude-code-hook/hookctl.py serve
 ```
 
-Expected: `exit=0` (always), log line `tool=Bash outcome=unavailable
-reason=no_key_file`, and no trace of the `tool_input` content anywhere.
+Leave the server running. In a second terminal, in the same folder:
+
+```bash
+.venv/bin/python integrations/claude-code-hook/hookctl.py install
+```
+
+This adds the hook to `~/.claude/settings.json`, for all your projects, and keeps
+a copy of the file as it was. For one project only, add
+`--settings /path/to/project/.claude/settings.local.json`.
+
+## Look at the log
+
+Use Claude Code as usual, then:
+
+```bash
+.venv/bin/python integrations/claude-code-hook/hookctl.py log
+```
+
+```text
+2027-01-02T09:14:46Z  approved  'Bash'
+2027-01-02T09:14:47Z  approved  'Read'
+Hash chain intact, 30 events checked.
+```
+
+`~/.grantlayer/claude-code/decisions.jsonl` has one line per call as well. It also
+shows the calls the server missed, as `unavailable` with a reason.
+
+## Remove it
+
+```bash
+.venv/bin/python integrations/claude-code-hook/hookctl.py remove
+```
+
+This takes out the hook and revokes its key. Your other settings stay. The logs
+stay too, until you delete this folder and `~/.grantlayer/claude-code`.
+
+## Options for `install`
+
+Run `install` again to change them.
+
+| Option | Effect |
+|---|---|
+| `--log-input` | Also writes commands, paths and file contents to `decisions.jsonl`, up to 4,000 characters per call. They may contain secrets. They are never sent to the server. |
+| `--allow "Read,Grep"` | Grants only these tools, by exact name. Calls to others are recorded as `DENIED`, but still run. |
+| `--enforce` | Blocks every call GrantLayer does not approve. Off by default. |
+
+**Enforce mode:** a tool without a grant does not run, and because the hook is
+fail-closed, neither does any other tool while the server is down, slow or over its
+rate limit. Claude Code runs with your user rights and could change its own
+settings, so this is a guard rail, not a sandbox.
+
+An approval never skips Claude Code's own permission prompt. Enforce mode needs
+Claude Code 2.1.295 or later.
+
+## Good to know
+
+- The log shows what Claude *tried* to run, including calls you then reject.
+- Not seen: files you add with `@`, commands a skill runs while loading, and cloud
+  sessions, which do not read your local settings.
+- The server takes 100 requests a minute, which is 50 tool calls. Calls beyond that
+  are only in `decisions.jsonl`, as `rate_limited`.
+- The grant lasts one year. Run `install` again to renew it.
+- For a server you already run, set `GRANTLAYER_HOOK_API` and
+  `GRANTLAYER_ADMIN_TOKEN` before `install`.
