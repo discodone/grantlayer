@@ -58,11 +58,9 @@ def write_private(path: Path, text: str, mode: int = 0o600) -> None:
 def read_json(path: Path) -> dict:
     """Read a JSON object; a missing or empty file counts as {}."""
     try:
-        text = path.read_text(encoding="utf-8")
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
     except FileNotFoundError:
         return {}
-    try:
-        data = json.loads(text or "{}")
     except ValueError as exc:
         raise Problem(f"{path} is not valid JSON ({exc}). Nothing was changed.") from exc
     if not isinstance(data, dict):
@@ -72,7 +70,9 @@ def read_json(path: Path) -> dict:
 
 def call(api: str, method: str, path: str, token: str, body: dict | None = None) -> dict:
     try:
-        status, answer = hook.post(api, path, token, body, timeout=15, method=method)
+        status, answer = hook.post(
+            api, path, token, body, timeout=15, method=method, max_bytes=10_000_000,
+        )
     except (URLError, OSError, ValueError) as exc:
         raise Problem(f"No GrantLayer server at {api}. Start it with: hookctl.py serve") from exc
     if status not in (200, 201):
@@ -114,9 +114,9 @@ def is_ours(handler: object) -> bool:
 def without_our_hook(settings: dict) -> bool:
     """Drop our handler from settings in place, keep everything else."""
     hooks = settings.get("hooks")
-    groups = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
-    if not isinstance(groups, list):
+    if not isinstance(hooks, dict) or not isinstance(hooks.get("PreToolUse"), list):
         return False
+    groups = hooks["PreToolUse"]
     found = False
     for group in list(groups):
         handlers = group.get("hooks") if isinstance(group, dict) else None

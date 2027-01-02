@@ -62,7 +62,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def post(
-    api: str, path: str, token: str, body: dict | None, timeout: float, method: str = "POST",
+    api: str, path: str, token: str, body: dict | None, timeout: float,
+    method: str = "POST", max_bytes: int = MAX_RESPONSE,
 ) -> tuple[int, dict]:
     """Send one JSON request. Returns (status, body); body is {} if not a JSON object."""
     handlers: list[Any] = [_NoRedirect]
@@ -79,9 +80,9 @@ def post(
     )
     try:
         with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as r:
-            status, raw = r.status, r.read(MAX_RESPONSE)
+            status, raw = r.status, r.read(max_bytes)
     except urllib.error.HTTPError as e:
-        status, raw = e.code, e.read(MAX_RESPONSE)
+        status, raw = e.code, e.read(max_bytes)
     try:
         parsed = json.loads(raw)
     except ValueError:

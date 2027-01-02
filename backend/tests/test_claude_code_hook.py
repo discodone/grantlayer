@@ -58,6 +58,7 @@ class StubServer(ThreadingHTTPServer):
         self.exercise: tuple[int, dict] = APPROVED
         self.drip = False
         self.redirect_to = ""
+        self.pages: dict[str, dict] = {}
         self.requests: list[tuple[str, str, dict]] = []
         self.api = f"http://127.0.0.1:{self.server_address[1]}"
 
@@ -70,7 +71,12 @@ class StubHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.server.requests.append((self.path, self.headers.get("Authorization", ""), {}))
-        self.send_error(404)
+        if self.path not in self.server.pages:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(self.server.pages[self.path]).encode())
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -287,6 +293,24 @@ class TestEnforce:
     def test_slow_server_blocks(self, run, stub):
         stub.drip = True
         assert run("--enforce").returncode == 2
+
+
+def test_log_command_shows_a_full_page(run, stub):
+    """100 events are more than the 64 KB the hook itself is willing to read."""
+    event = {
+        "timestamp": "2027-01-02T09:14:46.000000Z", "approved": True, "action": "Bash",
+        "resource": "claude-code/tool", "challenge_present": True, "filler": "x" * 1000,
+    }
+    stub.pages = {
+        "/v1/audit-events?limit=100": {"items": [event] * 100},
+        "/v1/audit/verify": {"valid": True, "checked": 100},
+    }
+    done = subprocess.run(
+        [sys.executable, str(HOOKCTL), "log", "-n", "100"],
+        env=run.env, capture_output=True, text=True, timeout=30,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.count("approved  'Bash'") == 100
 
 
 @pytest.mark.sqlite_only
