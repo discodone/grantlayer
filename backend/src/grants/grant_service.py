@@ -20,7 +20,32 @@ if TYPE_CHECKING:
     from ..core.repositories_sqlalchemy import SqlAlchemyAsyncGrantRepository
 
 
-def _grant_revoked_event(
+def grant_issued_event(
+    grant: Grant,
+    issued_by: str,
+    tenant_id: str,
+    workspace_id: str,
+) -> AuditEvent:
+    """The chain record of an issue: who gave which authority to whom, until when.
+
+    Separate from the ``grant_created: ...`` event, whose subject_id is the
+    grantee. Consumers rely on that meaning, so it stays as it is.
+    """
+    return AuditEvent(
+        subject_id=issued_by,
+        role="operator",
+        action="grant_issued",
+        resource=f"grant/{grant.id}",
+        approved=True,
+        reason=f"grant_issued: to {grant.subject_id}, validUntil {grant.valid_until}",
+        matched_grant_id=grant.id,
+        tenant_id=tenant_id,
+        workspace_id=workspace_id,
+        scope="tenant",
+    )
+
+
+def grant_revoked_event(
     grant_id: str,
     revoked_by: str,
     reason: str,
@@ -97,6 +122,8 @@ class GrantService:
         tenant_id: str,
         workspace_id: str,
         operator_id: Optional[str] = None,
+        *,
+        issued_by: str,
     ) -> Grant:
         if operator_id:
             grant.created_by = operator_id
@@ -121,6 +148,10 @@ class GrantService:
             ),
             conn=self._session.connection(),
         )
+        _audit_log.append_event(
+            grant_issued_event(grant, issued_by, tenant_id, workspace_id),
+            conn=self._session.connection(),
+        )
         return grant
 
     def revoke_grant(
@@ -138,7 +169,7 @@ class GrantService:
             # Same-session append: an audit failure propagates and rolls the
             # revocation back with it — authority is never removed unwitnessed.
             _audit_log.append_event(
-                _grant_revoked_event(grant_id, revoked_by, reason, tenant_id, workspace_id),
+                grant_revoked_event(grant_id, revoked_by, reason, tenant_id, workspace_id),
                 conn=self._session.connection(),
             )
         return result
@@ -219,6 +250,8 @@ class AsyncGrantService:
         tenant_id: str,
         workspace_id: str,
         operator_id: Optional[str] = None,
+        *,
+        issued_by: str,
     ) -> Grant:
         if operator_id:
             grant.created_by = operator_id
@@ -242,6 +275,10 @@ class AsyncGrantService:
         )
         await self._session.run_sync(
             lambda sync_sess: _audit_log.append_event(event, conn=sync_sess.connection())
+        )
+        issued = grant_issued_event(grant, issued_by, tenant_id, workspace_id)
+        await self._session.run_sync(
+            lambda sync_sess: _audit_log.append_event(issued, conn=sync_sess.connection())
         )
         await _webhook_dispatch(
             "grant.created",
@@ -275,7 +312,7 @@ class AsyncGrantService:
             # Same-session append (the request session commits at dependency
             # exit): an audit failure propagates and rolls the revocation back
             # with it — authority is never removed unwitnessed.
-            event = _grant_revoked_event(grant_id, revoked_by, reason, tenant_id, workspace_id)
+            event = grant_revoked_event(grant_id, revoked_by, reason, tenant_id, workspace_id)
             await self._session.run_sync(
                 lambda sync_sess: _audit_log.append_event(event, conn=sync_sess.connection())
             )

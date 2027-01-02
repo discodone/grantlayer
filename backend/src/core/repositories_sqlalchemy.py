@@ -697,7 +697,8 @@ class SqlAlchemyOperatorRepository:
             ).scalars().all()
         )
 
-    def bootstrap_if_needed(self) -> None:
+    def bootstrap_if_needed(self) -> "Optional[Operator]":
+        """Insert the operator from the environment; return it if one was created."""
         from ..auth.operators import (
             DEFAULT_TOKEN_TTL_DAYS,
             derive_token_lookup_hash,
@@ -705,11 +706,11 @@ class SqlAlchemyOperatorRepository:
         )
         from ..core import config
         if not config.ENABLE_OPERATOR_MODEL:
-            return
+            return None
         if not config.GRANTLAYER_BOOTSTRAP_OPERATOR_TOKEN:
-            return
+            return None
         if self.count() > 0:
-            return
+            return None
         expires = (
             datetime.datetime.now(datetime.timezone.utc)
             + datetime.timedelta(days=DEFAULT_TOKEN_TTL_DAYS)
@@ -729,6 +730,7 @@ class SqlAlchemyOperatorRepository:
                 tenant_id="demo",
             )
         )
+        return self.get(config.GRANTLAYER_BOOTSTRAP_OPERATOR_ID)
 
 
 # ── Async repository implementations ────────────────────────────────────────

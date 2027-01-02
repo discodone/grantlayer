@@ -26,6 +26,7 @@ from ..core.validation import (
     validate_string_length,
 )
 from . import grants
+from .grant_service import grant_issued_event, grant_revoked_event
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -209,6 +210,10 @@ def approve_grant_request(
                 ),
                 conn=session.connection(),
             )
+            audit_log.append_event(
+                grant_issued_event(grant, operator_id, effective_tenant, effective_workspace),
+                conn=session.connection(),
+            )
 
         updated_request = req_repo.get(request_id)
         if updated_request is None:
@@ -294,10 +299,12 @@ def revoke_grant_request(
                     f"Cannot revoke grant request {request_id} with status {request.status}"
                 )
 
+            grant_reason = f"Revoked from request: {reason}"
+            grant_revoked = False
             if request.grant_id:
-                grants.revoke_grant(
+                grant_revoked = grants.revoke_grant(
                     request.grant_id, operator_id,
-                    f"Revoked from request: {reason}",
+                    grant_reason,
                     session=session,
                     tenant_id=effective_tenant, workspace_id=workspace_id,
                 )
@@ -319,6 +326,14 @@ def revoke_grant_request(
                 ),
                 conn=session.connection(),
             )
+            if request.grant_id and grant_revoked:
+                audit_log.append_event(
+                    grant_revoked_event(
+                        request.grant_id, operator_id, grant_reason,
+                        effective_tenant, effective_workspace,
+                    ),
+                    conn=session.connection(),
+                )
 
         updated_request = req_repo.get(request_id)
         if updated_request is None:
