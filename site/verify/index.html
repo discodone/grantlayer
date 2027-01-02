@@ -6,36 +6,18 @@
 <title>Verify a GrantLayer log</title>
 <meta name="description" content="Every GrantLayer anchor on Cardano mainnet, what an anchor proves and what it does not, and a check for an exported log that runs in your browser.">
 <link rel="canonical" href="https://grantlayer.de/verify/">
+<link rel="alternate" hreflang="en" href="https://grantlayer.de/verify/">
+<link rel="alternate" hreflang="de" href="https://grantlayer.de/de/verify/">
+<link rel="alternate" hreflang="x-default" href="https://grantlayer.de/verify/">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="preload" href="../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
-<style>
-.drop{display:block;border:3px dashed var(--ink);border-radius:6px;padding:36px 28px;cursor:pointer;background:#eef3ff;color:var(--ink);font-size:18px}
-.drop:hover,.drop.over{border-color:var(--line);border-style:solid}
-.drop:focus-within{outline:3px solid var(--line);outline-offset:3px}
-.drop b{display:block;font-size:24px;letter-spacing:-.01em;margin-bottom:4px}
-.drop input{position:absolute;opacity:0;width:1px;height:1px}
-.out{margin-top:16px;padding:24px 28px;border-radius:6px;color:#fff;background:var(--line)}
-.out.bad{background:var(--break)}.out.open{background:var(--ink)}
-.out[hidden]{display:none}
-.out strong{display:block;font-size:24px;line-height:1.2;margin-bottom:8px}
-.out .mono{display:block;margin-top:10px;overflow-wrap:anywhere}
-.hint{margin-top:14px;color:var(--soft);font-size:16px}
-table{width:100%;border-collapse:collapse;margin-top:8px}
-th{text-align:left;font-weight:700;color:var(--ink);border-bottom:3px solid var(--ink);padding:10px 16px 10px 0}
-td{padding:14px 16px 14px 0;border-bottom:1px solid var(--rule);vertical-align:top}
-td.n{font-weight:800;color:var(--ink);font-size:20px;white-space:nowrap}
-td .mono{overflow-wrap:anywhere}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 56px}
-.two{margin-top:36px}.two h3{padding-bottom:12px;border-bottom:3px solid var(--ink)}
-.two li{padding:16px 0;border-bottom:1px solid var(--rule)}
-@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr);gap:36px}table,tbody,tr,td{display:block}thead{display:none}tr{padding:14px 0;border-bottom:1px solid var(--rule)}td{border:0;padding:2px 0}}
-</style>
+<link rel="stylesheet" href="../verify.css">
 </head>
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="../"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#ffb400" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
-  <nav aria-label="Main"><a class="wide" href="../#how">How it works</a><a href="./" aria-current="page">Verify</a><a href="../docs/">Docs</a><a href="https://github.com/discodone/grantlayer">GitHub</a></nav>
+  <nav aria-label="Main"><a class="wide" href="../#how">How it works</a><a href="./" aria-current="page">Verify</a><a href="../docs/">Docs</a><a class="gh" href="https://github.com/discodone/grantlayer">GitHub</a><a href="../de/verify/" hreflang="de" lang="de" aria-label="Deutsch">DE</a></nav>
 </div></header>
 
 <main>
@@ -94,49 +76,6 @@ curl -X POST https://api.koios.rest/api/v1/tx_metadata \
 </div></footer>
 
 <script src="../fold.js"></script>
-<script>
-{
-const $ = id => document.getElementById(id);
-const day = t => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-let anchors = [];
-const loaded = fetch("../anchors.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
-  anchors = d.anchors;
-  $("rows").innerHTML = anchors.map(a => `<tr><td class="n">${Number(a.entry_count).toLocaleString("en")} entries</td><td>${day(a.block_time)}</td><td><a href="https://cardanoscan.io/transaction/${encodeURIComponent(a.tx)}?tab=metadata">${Number(a.block).toLocaleString("en")}</a></td><td><span class="mono"></span></td></tr>`).join("");
-  document.querySelectorAll("#rows .mono").forEach((el, i) => el.textContent = anchors[i].final_hash);
-  $("snapshot").textContent = `This list is a copy from ${day(d.snapshot_taken_at)}. What counts is the chain itself: open a block to compare.`;
-}).catch(() => { $("rows").innerHTML = '<tr><td colspan="4">The list could not be loaded. Reload the page, or read the anchors from Cardano as shown below.</td></tr>'; });
-
-function say(kind, title, why, hash) {
-  $("out").hidden = false; $("out").className = "out " + kind;
-  $("head").textContent = title; $("why").textContent = why; $("hash").textContent = hash || "";
-}
-
-async function check(text) {
-  await loaded;
-  const rows = [];
-  for (const [i, line] of text.split("\n").entries()) {
-    if (!line.trim()) continue;
-    let e;
-    try { e = JSON.parse(line); } catch { return say("bad", "This file can’t be read", `Line ${i + 1} is not valid JSON. Choose the .ndjson file as GrantLayer exported it.`); }
-    if (e._type !== "manifest") rows.push(e);
-  }
-  if (!rows.length) return say("bad", "This file has no entries", "Choose the .ndjson file as GrantLayer exported it.");
-  let head = GENESIS, best = null;
-  for (const [i, e] of rows.entries()) {
-    head = await sha256(head + canonical(e));
-    if (e._chain_hash && e._chain_hash !== head) return say("bad", `Entry ${i + 1} does not fit`, "The entry was changed after the export, or an entry before it is missing. Nothing from here on can be trusted.", head);
-    const hit = anchors.find(a => a.final_hash === head && a.entry_count === i + 1);
-    if (hit) best = hit;
-  }
-  const n = rows.length.toLocaleString("en");
-  if (best && best.entry_count === rows.length) return say("", "Match", `All ${n} entries fit the anchor from ${day(best.block_time)}, Cardano block ${best.block.toLocaleString("en")}.`, head);
-  if (best) return say("", `Match up to entry ${best.entry_count.toLocaleString("en")}`, `Those entries fit the anchor from ${day(best.block_time)}. The ${(rows.length - best.entry_count).toLocaleString("en")} entries after it fit together, but no anchor covers them.`, head);
-  say("open", "The log fits together, but no anchor covers it", `All ${n} entries follow from one another. Their hash is not in the list on this page. For a log from another GrantLayer server, compare it with the anchor of that server.`, head);
-}
-$("file").onchange = async () => { const f = $("file").files[0]; if (f) check(await f.text()); };
-$("sample").onclick = async () => check(await (await fetch("../first-entries.ndjson")).text());
-for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.toggle("over", t === "dragover"); if (t === "drop" && e.dataTransfer.files[0]) e.dataTransfer.files[0].text().then(check); });
-}
-</script>
+<script src="../verify.js"></script>
 </body>
 </html>

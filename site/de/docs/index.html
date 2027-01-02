@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrantLayer-Dokumentation</title>
+<meta name="description" content="GrantLayer starten, einen Agenten anbinden, die API nutzen und alles auf dem eigenen Server betreiben.">
+<link rel="canonical" href="https://grantlayer.de/de/docs/">
+<link rel="alternate" hreflang="en" href="https://grantlayer.de/docs/">
+<link rel="alternate" hreflang="de" href="https://grantlayer.de/de/docs/">
+<link rel="alternate" hreflang="x-default" href="https://grantlayer.de/docs/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../../docs.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="../"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M0 10h34" stroke="#ffb400" stroke-width="6"/><circle cx="17" cy="10" r="7" fill="#fff" stroke="#000" stroke-width="4"/></svg>GrantLayer</a>
+  <nav aria-label="Hauptmenü"><a class="wide" href="../#how">So geht’s</a><a href="../verify/">Prüfen</a><a href="./" aria-current="page">Doku</a><a class="gh" href="https://github.com/discodone/grantlayer">GitHub</a><a href="../../docs/" hreflang="en" lang="en" aria-label="English">EN</a></nav>
+</div></header>
+
+<main>
+<section class="page blue">
+  <div class="wrap"><h1>Doku</h1>
+  <p class="lead">Die Dokumente liegen im Repository, direkt neben dem Code, und sind auf Englisch. Neu hier? Fang mit dem Schnellstart an.</p>
+  <div class="row" style="margin-top:28px"><a class="btn" href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md">Zum Schnellstart</a></div>
+</div></section>
+<div class="wrap">
+<section class="group"><h2>Loslegen</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/QUICKSTART.md"><b>Schnellstart</b><span>Alles starten, Token erstellen und die erste Berechtigung ausstellen.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/getting-started.md"><b>Erste Schritte</b><span>Derselbe Weg in kleineren Schritten und mit Hintergrund.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/integrator_quickstart.md"><b>Agenten anbinden</b><span>Aus deinem eigenen Code um Erlaubnis fragen.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/integrations/claude-code-hook"><b>Mitschreiben, was Claude Code tut</b><span>Ein Hook, der jeden Werkzeugaufruf ins Log schreibt und nie einen blockiert.</span></a></li>
+</ul></section>
+<section class="group"><h2>Verstehen</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/architecture.md"><b>Architektur</b><span>Die Bausteine, der Weg einer Anfrage und was wo gespeichert wird.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/SPECIFICATION.md"><b>Format von Log und Anker</b><span>Die genauen Bytes hinter jedem Hash, mit einem Beispiel aus dem Mainnet.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/security_boundaries.md"><b>Grenzen der Sicherheit</b><span>Wovor GrantLayer schützt und was bei dir bleibt.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/admin_operator_tenant_control_plane.md"><b>Workspaces und Betreiber</b><span>Wie Mandanten getrennt sind und wer sie verwalten darf.</span></a></li>
+</ul></section>
+<section class="group"><h2>Die API nutzen</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/openapi.yaml"><b>OpenAPI-Datei</b><span>Jeder Endpunkt, jedes Feld und jeder Fehler, bereit für deine Werkzeuge.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/authentication.md"><b>Anmeldung und API-Schlüssel</b><span>Tokens, OpenID Connect, Schlüssel und was sie dürfen.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/sdk"><b>Python-Client</b><span>Auf PyPI: pip install grantlayer</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/sdk-js"><b>TypeScript-Client</b><span>Wird aus dem Repository gebaut, noch nicht auf npm.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/webhooks.md"><b>Webhooks</b><span>Ereignisse, Wiederholungen und wie du die Signatur prüfst.</span></a></li>
+</ul></section>
+<section class="group"><h2>Betreiben</h2><ul>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/self-hosting.md"><b>Eigener Server</b><span>Einstellungen, Geheimnisse und Zertifikate für den echten Einsatz.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/tree/main/deploy/helm/grantlayer"><b>Helm-Chart</b><span>API und Worker auf Kubernetes betreiben.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/docs/data_governance_audit_operations.md"><b>Audit und Datenschutz</b><span>Aufbewahrung, Export und Löschung im Alltag.</span></a></li>
+  <li><a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md"><b>Sicherheitslücke melden</b><span>Wie du mich vertraulich erreichst und was dann passiert.</span></a></li>
+</ul></section>
+</div></main>
+
+<footer><div class="wrap">
+  <span>GrantLayer, <span class="lic">Apache-2.0-Lizenz</span></span>
+  <ul><li><a href="../">Startseite</a></li><li><a href="../verify/">Prüfen</a></li><li><a href="https://github.com/discodone/grantlayer/blob/main/SECURITY.md">Sicherheit</a></li><li><a href="https://github.com/discodone/grantlayer">GitHub</a></li></ul>
+</div></footer>
+</body>
+</html>

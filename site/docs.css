@@ -1,0 +1,7 @@
+.group{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:16px 48px;padding:40px 0;border-top:3px solid var(--ink)}
+.group h2{font-size:28px}
+.group a{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:2px 32px;padding:16px 0;border-bottom:1px solid var(--rule);text-decoration:none}
+.group li:first-child a{padding-top:5px}.group h2{line-height:1.1}
+.group b{color:var(--ink);font-size:19px;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
+.group a:hover b{color:var(--line);text-decoration-thickness:3px}
+@media(max-width:760px){.group{grid-template-columns:minmax(0,1fr)}.group a{grid-template-columns:minmax(0,1fr)}.group li:first-child a{padding-top:12px}}

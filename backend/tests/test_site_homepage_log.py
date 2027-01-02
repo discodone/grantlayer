@@ -7,6 +7,7 @@ visitor that an intact log was changed.
 from __future__ import annotations
 
 import json
+import re
 import runpy
 import unittest
 from pathlib import Path
@@ -31,16 +32,27 @@ class TestHomepageLog(unittest.TestCase):
         self.assertEqual(result["entry_count"], self.anchor["entry_count"])
 
     def test_homepage_names_the_first_anchor(self):
-        html = (_SITE / "index.html").read_text()
-        self.assertIn(self.anchor["final_hash"], html)
-        self.assertIn(f"{self.anchor['block']:,}", html)
-        self.assertIn(self.anchor["tx"], html)
+        english = f"{self.anchor['block']:,}"
+        for page, block in (("index.html", english), ("de/index.html", english.replace(",", "."))):
+            html = (_SITE / page).read_text()
+            for value in (self.anchor["final_hash"], self.anchor["tx"], block):
+                self.assertIn(value, html, page)
+
+    def test_german_pages_mirror_the_english_ones(self):
+        def shape(path):
+            html = path.read_text()
+            links = re.findall(r'href="(https://(?!grantlayer\.de)[^"]+)"', html)
+            return re.findall(r'\bid="([^"]+)"', html), links, re.findall(r"<(h[1-3]|li|dt|section)\b", html)
+
+        for page in ("index.html", "verify/index.html", "docs/index.html"):
+            self.assertEqual(shape(_SITE / page), shape(_SITE / "de" / page), page)
+            self.assertIn('<html lang="de">', (_SITE / "de" / page).read_text())
 
     def test_pages_load_nothing_from_other_sites(self):
         for page in _SITE.rglob("*.html"):
             html = page.read_text()
             for marker in ("fonts.googleapis.com", "fonts.gstatic.com", 'src="http'):
-                self.assertNotIn(marker, html, page.name)
+                self.assertNotIn(marker, html, str(page))
 
 
 if __name__ == "__main__":

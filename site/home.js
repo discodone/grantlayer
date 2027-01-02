@@ -2,6 +2,10 @@
    The hash rule is in fold.js. */
 {
 const $ = id => document.getElementById(id);
+const DE = document.documentElement.lang === "de", t = (en, de) => DE ? de : en;
+const FILE = name => new URL(name, document.currentScript?.src || location.href).href;
+const ANCHORS = FILE("anchors.json"), ENTRIES = FILE("first-entries.ndjson");
+const number = n => Number(n).toLocaleString(t("en", "de"));
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const short = h => h.slice(0, 16) + "…" + h.slice(-6);
@@ -9,25 +13,26 @@ const NS = "http://www.w3.org/2000/svg";
 
 /* ================= the ticket simulation ================= */
 const agents = [
-  { name: "backup-agent", does: "Back up the database", action: "pg_dump", resource: "db/shop", color: "#ffb400", state: "ok" },
-  { name: "deploy-agent", does: "Push code", action: "push", resource: "repo/shop", color: "#5ff0b5", state: "ok" },
-  { name: "support-agent", does: "Read customer records", action: "read", resource: "db/customers", color: "#ff9fce", state: "expired" },
+  { name: "backup-agent", does: t("Back up the database", "Datenbank sichern"), action: "pg_dump", resource: "db/shop", color: "#ffb400", state: "ok" },
+  { name: "deploy-agent", does: t("Push code", "Code pushen"), action: "push", resource: "repo/shop", color: "#5ff0b5", state: "ok" },
+  { name: "support-agent", does: t("Read customer records", "Kundendaten lesen"), action: "read", resource: "db/customers", color: "#ff9fce", state: "expired" },
 ];
-const UNTIL = { ok: "until 1 Feb", revoked: "revoked", expired: "expired 1 Jan" };
+const UNTIL = { ok: t("until 1 Feb", "bis 1. Feb."), revoked: t("revoked", "entzogen"), expired: t("expired 1 Jan", "abgelaufen") };
 const CODE = { ok: "access_granted", revoked: "grant_revoked", expired: "grant_expired" };
+const YES = t("Allowed", "Erlaubt"), NO = t("Refused", "Abgelehnt");
 let simHead = GENESIS, simCount = 0, queue = Promise.resolve();
 
 agents.forEach((a, i) => {
   const li = document.createElement("li");
   li.className = "ticket"; li.style.setProperty("--c", a.color);
-  li.innerHTML = `<div><h2></h2><span class="until"></span></div><div><span class="does"></span></div><div class="acts"><button type="button">Send request</button><button type="button"></button></div>`;
+  li.innerHTML = `<div><h2></h2><span class="until"></span></div><div><span class="does"></span></div><div class="acts"><button type="button">${t("Send request", "Anfragen")}</button><button type="button"></button></div>`;
   li.querySelector("h2").textContent = a.name; li.querySelector(".does").textContent = a.does;
   const [send, flip] = li.querySelectorAll("button");
-  send.setAttribute("aria-label", `Send a request as ${a.name}`);
+  send.setAttribute("aria-label", t(`Send a request as ${a.name}`, `Anfrage als ${a.name} senden`));
   a.paint = () => {
     li.classList.toggle("off", a.state !== "ok");
     li.querySelector(".until").textContent = UNTIL[a.state];
-    flip.textContent = a.state === "ok" ? "Revoke ticket" : "New ticket";
+    flip.textContent = a.state === "ok" ? t("Revoke ticket", "Entziehen") : t("New ticket", "Neues Ticket");
   };
   send.onclick = () => request(i);
   flip.onclick = () => { a.state = a.state === "ok" ? "revoked" : "ok"; a.paint(); request(i); };
@@ -73,9 +78,9 @@ function request(i) {
     const ok = state === "ok";
     simHead = await sha256(simHead + canonical({ seq: ++simCount, timestamp: new Date().toISOString(), subject_id: a.name, action: a.action, resource: a.resource, approved: ok, reason_code: CODE[state] }));
     $("told").className = ok ? "told" : "told no";
-    $("told").innerHTML = `${ok ? "Allowed" : "Refused"}<small>${CODE[state]}</small>`;
+    $("told").innerHTML = `${ok ? YES : NO}<small>${CODE[state]}</small>`;
     const li = document.createElement("li");
-    li.innerHTML = `<b></b><i class="${ok ? "" : "no"}">${ok ? "Allowed" : "Refused"}</i><span class="mono">${simCount}  ${short(simHead)}</span>`;
+    li.innerHTML = `<b></b><i class="${ok ? "" : "no"}">${ok ? YES : NO}</i><span class="mono">${simCount}  ${short(simHead)}</span>`;
     li.querySelector("b").textContent = a.does;
     $("book").prepend(li);
     while ($("book").children.length > 4) $("book").lastChild.remove();
@@ -85,13 +90,13 @@ function request(i) {
 
 /* ================= the real log ================= */
 const TITLES = [
-  "Workspace created",
-  "Operator added to the workspace",
-  "Backups allowed for backup-agent",
-  "Code pushes allowed for the Claude Code agent",
-  "Anchoring allowed for anchor-writer",
-  "API key created for backup-agent",
-  "backup-agent ran a backup, allowed",
+  t("Workspace created", "Workspace angelegt"),
+  t("Operator added to the workspace", "Betreiber zum Workspace hinzugefügt"),
+  t("Backups allowed for backup-agent", "Backups für backup-agent erlaubt"),
+  t("Code pushes allowed for the Claude Code agent", "Code-Pushes für den Claude-Code-Agenten erlaubt"),
+  t("Anchoring allowed for anchor-writer", "Verankern für anchor-writer erlaubt"),
+  t("API key created for backup-agent", "API-Schlüssel für backup-agent erstellt"),
+  t("backup-agent ran a backup, allowed", "backup-agent macht ein Backup, erlaubt"),
 ];
 const expected = $("theirs").textContent.trim();
 let original = [], entries = [], brokenAt = -1, run = 0;
@@ -101,7 +106,7 @@ function build() {
     const li = document.createElement("li");
     li.className = "entry";
     li.innerHTML = `<span class="stop"></span><div><button type="button" aria-expanded="false" aria-controls="edit${i}"><b></b><span class="mono"></span><span class="mono hash"></span></button>
-      <div class="edit" id="edit${i}" hidden><label for="res${i}">Resource in this entry</label><input id="res${i}" autocomplete="off" autocapitalize="off" spellcheck="false"><pre></pre></div></div>`;
+      <div class="edit" id="edit${i}" hidden><label for="res${i}">${t("Resource in this entry", "Ressource in diesem Eintrag")}</label><input id="res${i}" autocomplete="off" autocapitalize="off" spellcheck="false"><pre></pre></div></div>`;
     li.querySelector("b").textContent = TITLES[i] || e.action;
     li.querySelector("button .mono").textContent = e.timestamp.slice(11, 19);
     const input = li.querySelector("input"), button = li.querySelector("button"), edit = li.querySelector(".edit");
@@ -127,9 +132,10 @@ async function check() {
   brokenAt = broken;
   const ok = head === expected;
   $("verdict").classList.toggle("bad", !ok);
-  $("said").textContent = ok ? "Match. Nothing was changed." : `Caught. The log breaks at entry ${broken + 1}.`;
+  $("said").textContent = ok ? t("Match. Nothing was changed.", "Passt. Nichts wurde verändert.")
+    : t(`Caught. The log breaks at entry ${broken + 1}.`, `Erwischt. Das Log bricht bei Eintrag ${broken + 1}.`);
   $("mine").textContent = head;
-  $("tamper").textContent = broken >= 0 ? "Restore the log" : "Change entry 4";
+  $("tamper").textContent = broken >= 0 ? t("Restore the log", "Log wiederherstellen") : t("Change entry 4", "Eintrag 4 ändern");
   document.querySelectorAll("main .stop").forEach(s => { if (!s.closest(".entry,.gate")) s.classList.toggle("cutoff", broken >= 0); });
   draw();
 }
@@ -142,11 +148,11 @@ $("tamper").onclick = () => {
 };
 
 /* ================= anchors ================= */
-fetch("anchors.json").then(r => r.json()).then(d => {
+fetch(ANCHORS).then(r => r.json()).then(d => {
   const most = Math.max(...d.anchors.map(a => a.entry_count));
-  $("anchors").innerHTML = d.anchors.map(a => `<li><span class="n">${Number(a.entry_count).toLocaleString("en")} entries</span><time>${new Date(a.block_time).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</time><a href="https://cardanoscan.io/transaction/${encodeURIComponent(a.tx)}?tab=metadata">Block ${Number(a.block).toLocaleString("en")}</a><span class="bar" style="width:${a.entry_count / most * 100}%"></span></li>`).join("");
+  $("anchors").innerHTML = d.anchors.map(a => `<li><span class="n">${number(a.entry_count)} ${t("entries", "Einträge")}</span><time>${new Date(a.block_time).toLocaleDateString(t("en-GB", "de-DE"), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</time><a href="https://cardanoscan.io/transaction/${encodeURIComponent(a.tx)}?tab=metadata">Block ${number(a.block)}</a><span class="bar" style="width:${a.entry_count / most * 100}%"></span></li>`).join("");
   draw();
-}).catch(() => { $("anchors").innerHTML = '<li><a href="verify/">Open the list of anchors</a></li>'; });
+}).catch(() => { $("anchors").innerHTML = `<li><a href="verify/">${t("Open the list of anchors", "Liste der Anker öffnen")}</a></li>`; });
 
 /* ================= the line and its train ================= */
 let length = 0, limit = 0, table = [], pos = -1, moving = false;
@@ -195,17 +201,17 @@ document.fonts?.ready.then(draw);
 
 /* ================= copy button ================= */
 $("copy").onclick = async () => {
-  try { await navigator.clipboard.writeText($("commands").textContent); $("copy").textContent = "Copied"; }
-  catch { getSelection().selectAllChildren($("commands")); $("copy").textContent = "Selected"; }
-  setTimeout(() => $("copy").textContent = "Copy", 1600);
+  try { await navigator.clipboard.writeText($("commands").textContent); $("copy").textContent = t("Copied", "Kopiert"); }
+  catch { getSelection().selectAllChildren($("commands")); $("copy").textContent = t("Selected", "Markiert"); }
+  setTimeout(() => $("copy").textContent = t("Copy", "Kopieren"), 1600);
 };
 
-fetch("first-entries.ndjson").then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(t => {
+fetch(ENTRIES).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(t => {
   original = t.trim().split("\n").map(l => JSON.parse(l));
   entries = original.map(e => ({ ...e }));
   build();
   return check();
-}).catch(() => { $("said").textContent = "The log could not be loaded. Reload the page to try again."; });
+}).catch(() => { $("said").textContent = t("The log could not be loaded. Reload the page to try again.", "Das Log konnte nicht geladen werden. Lade die Seite neu."); });
 
 /* One ride per ticket to show how it works. After that, only the visitor sends requests. */
 draw();
