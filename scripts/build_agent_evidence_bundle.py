@@ -42,7 +42,13 @@ import sys
 import tempfile
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-_VERIFIERS = ("verify-anchor.py", "verify-grant.py", "extract_agent_trace.py")
+# Name in the bundle -> file to copy. scripts/verify-anchor.py only starts the
+# self-contained file below, so that file is what an external reviewer needs.
+_VERIFIERS = {
+    "verify-anchor.py": os.path.join("anchor_verifier", "verify_anchor.py"),
+    "verify-grant.py": "verify-grant.py",
+    "extract_agent_trace.py": "extract_agent_trace.py",
+}
 
 _README = """\
 # Agent Evidence Bundle — verify it yourself (Python stdlib + public Koios)
@@ -110,8 +116,8 @@ DOES NOT PROVE:
 
 
 def _copy_verifiers(out_dir: str) -> None:
-    for name in _VERIFIERS:
-        shutil.copy2(os.path.join(_SCRIPTS_DIR, name),
+    for name, source in _VERIFIERS.items():
+        shutil.copy2(os.path.join(_SCRIPTS_DIR, source),
                      os.path.join(out_dir, name))
         os.chmod(os.path.join(out_dir, name), 0o755)
 

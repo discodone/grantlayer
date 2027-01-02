@@ -35,7 +35,7 @@ _SPEC = _ROOT / "docs" / "SPECIFICATION.md"
 
 _AC = "backend/src/api/routers/audit_compliance.py"
 _AL = "backend/src/audit/audit_log.py"
-_VA = "scripts/verify-anchor.py"
+_VA = "scripts/anchor_verifier/verify_anchor.py"
 
 # (spec_section, repo_relative_file, stable_anchor_substring)
 # The spec must cite the anchor's CURRENT line.
@@ -54,7 +54,7 @@ LINE_CITATIONS: list[tuple[str, str, str]] = [
     ("§4.1", _AC, '_forward_only_when_null = ("constraint_violation", "reason_code")'),
     ("§4.1", _AC, 'clean = {k: v for k, v in record.items() if not k.startswith("_")}'),
     ("§4.1", _VA, "def entry_canonical("),
-    ("§4.1", _VA, '_FORWARD_ONLY_WHEN_NULL = ("constraint_violation", "reason_code")'),
+    ("§4.1", _VA, 'forward_only_when_null=("constraint_violation", "reason_code")'),
     # --- §4.2 row-hash canonical ---
     ("§4.2", _AL, "def _hash_payload("),
     ("§4.2", _AL, "def _compute_row_hash("),
