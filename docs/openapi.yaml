@@ -7,11 +7,13 @@ info:
     **Status: Developer Preview / Controlled Preview with strict boundaries.**
     This is not a production SaaS. Not ready for real customer data, private
     grant data, or institutional data. Tenant/workspace isolation baseline is
-    implemented but not production-complete. No official SDK/package is claimed
-    or published.
+    implemented but not production-complete.
 
-    This document describes the HTTP surface as of GL-203B, aligned with the
-    actual implementation after GL-200 through GL-203.
+    The operations the Python and TypeScript clients use are checked against a
+    running server by `backend/tests/contract/test_sdk_e2e_contract.py`. Not
+    described here: reading a single operator, grant templates, jobs, notifications, OIDC metadata, grant
+    renewal, webhook deliveries and test, `audit.csv` and the PDF report. The
+    server lists every route at `/api/openapi.json`.
 
     **Auth modes:**
     - Legacy mode (`ENABLE_OPERATOR_MODEL=false`): `Authorization: Bearer <admin-token>`
@@ -19,6 +21,11 @@ info:
     - Operator mode (`ENABLE_OPERATOR_MODEL=true`): `Authorization: Bearer <operator-token>`
       via PBKDF2-HMAC-SHA256 (600,000 iterations). Tenant context is derived
       server-side from the authenticated operator record.
+    - JWT: `Authorization: Bearer <jwt>` with a token from `POST /v1/auth/token`.
+      Once a JWT key is configured, `/v1` no longer accepts admin or operator
+      tokens directly; exchange them for a JWT first.
+    - API key: `Authorization: Bearer gl_live_...`. Bound to one workspace.
+      Key management, operators, workspaces and user data refuse API keys.
 
     **Tenant context:**
     `tenant_id` is always derived server-side from authentication. Clients cannot
@@ -26,13 +33,14 @@ info:
     Cross-tenant ID lookups return HTTP 404; cross-tenant list endpoints return
     an empty list. No existence of cross-tenant resources is leaked.
 
-    **workspace_id:**
-    `workspace_id` is reserved, nullable, and not currently enforced. It is present
-    in the data model but workspace-level isolation is deferred to a future release.
+    **Workspaces:**
+    Most operations read the optional `X-Workspace-Id` header and check it against
+    the caller's tenant and membership. Without it the server uses the caller's
+    only workspace, or answers 400 `workspace_id_required`. The bulk and export
+    operations do not read the header.
 
     **Correlation ID:**
-    Clients may send `X-Correlation-ID` (or `X-Request-ID` as fallback) on any
-    request. The server echoes or generates a safe correlation ID in the
+    Clients may send `X-Correlation-ID` on any request. The server echoes or generates a safe correlation ID in the
     `X-Correlation-ID` response header.
 
     **Security headers:**
@@ -44,7 +52,7 @@ info:
     rejected at startup and the server will not start (GL-201 fail-closed behavior).
 
     **Error contract:**
-    All error responses follow the GL-030 additive shape:
+    Error responses carry this object:
     ```json
     {
       "error": "human-readable summary",
@@ -53,10 +61,11 @@ info:
     }
     ```
 
-    **Backward compatibility note:**
-    Grant responses include both snake_case and camelCase signature fields
-    (`signing_key_id`/`signingKeyId`, `payload_hash`/`payloadHash`) for
-    backward compatibility.
+    On status 400 (and other statuses without a handler of their own, such as 409)
+    the object is wrapped: `{"detail": {"error": ...}}`. A request that does not
+    match the schema is answered with 422 and `{"detail": [...]}`, one entry per
+    problem. Any `/v1` operation can answer 429 with a `Retry-After` header in
+    seconds.
 
     Security-sensitive reports must be routed to GitHub Security Advisories.
   version: "0.19.0"
@@ -83,9 +92,15 @@ paths:
                 type: object
                 required: [status, service, checkType]
                 properties:
-                  status: { type: string, example: "ok" }
+                  status: { type: string, enum: [ok, degraded], example: "ok" }
                   service: { type: string, example: "grantlayer" }
                   checkType: { type: string, example: "liveness" }
+                  version: { type: string }
+                  uptime_seconds: { type: integer }
+                  database: { type: string, example: "ok" }
+                  signing_key: { type: string, enum: [present, absent] }
+                  migrations: { type: string, description: Database schema revision }
+                  redis: { type: string, example: "disabled" }
 
   /readiness:
     get:
@@ -109,8 +124,9 @@ paths:
                   checkType: { type: string, example: "readiness" }
                   runtimeMode: { type: string, example: "local" }
                   isProductionLike: { type: boolean, example: false }
+                  errorCode: { type: string, nullable: true }
         "503":
-          description: Runtime configuration invalid
+          description: Runtime configuration invalid, or database or Redis unreachable
           content:
             application/json:
               schema:
@@ -120,22 +136,17 @@ paths:
                   status: { type: string, example: "not_ready" }
                   service: { type: string, example: "grantlayer" }
                   checkType: { type: string, example: "readiness" }
-                  errorCode: { type: string, example: "RUNTIME_CONFIG_INVALID" }
+                  errorCode: { type: string, enum: [RUNTIME_CONFIG_INVALID, DEPENDENCY_UNAVAILABLE] }
+                  errors: { type: array, items: { type: string } }
 
   /:
     get:
-      summary: Dashboard
-      description: Serves the HTML dashboard. Falls back to 404 if the dashboard file is missing.
-      operationId: getDashboard
+      summary: No page here
+      description: Always 404. The API serves no dashboard.
+      operationId: getRoot
       responses:
-        "200":
-          description: HTML dashboard
-          content:
-            text/html:
-              schema:
-                type: string
         "404":
-          description: Dashboard not found
+          description: Not found
           content:
             application/json:
               schema:
@@ -144,11 +155,18 @@ paths:
   /v1/grants:
     get:
       summary: List grants
-      description: Returns all grants with signature metadata.
+      description: |
+        Returns one page of grants with signature metadata. To get the next page,
+        send `nextCursor` as `offset`; there is no `cursor` parameter.
       operationId: listGrants
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/WorkspaceId"
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Paginated list of grants (wrapper object, not raw array)
@@ -172,9 +190,12 @@ paths:
       summary: Create grant
       description: Create a new grant. In operator mode, the operator ID is used as `createdBy`.
       operationId: createGrant
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       requestBody:
         required: true
         content:
@@ -216,7 +237,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -229,6 +250,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema, or an invalid value
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
 
   /v1/grants/{id}:
     get:
@@ -236,6 +265,7 @@ paths:
       description: Returns a single grant with signature metadata.
       operationId: getGrant
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
@@ -243,6 +273,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Grant found
@@ -278,6 +309,7 @@ paths:
         the client. The optional `reason` defaults to "revoked via API".
       operationId: revokeGrant
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
@@ -285,6 +317,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       requestBody:
         required: false
         content:
@@ -305,7 +338,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "404":
           description: >-
             Grant not found or already revoked (errorCode grant_not_found).
@@ -323,8 +356,12 @@ paths:
         Tenant context is server-derived from authentication; clients cannot
         supply or override it. Cross-tenant requests return an empty list.
         Grant requests only carry meaningful data when operator model is enabled.
+        `nextCursor` is always null; page with `offset` and `total`.
       operationId: listGrantRequests
       parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: status
           in: query
           required: false
@@ -332,6 +369,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Paginated list of grant requests (wrapper object, not raw array)
@@ -351,18 +389,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: Operator model disabled
+        "400":
+          description: Unknown status value
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
     post:
       summary: Create grant request
       description: Create a new grant request in `requested` state. Operator mode only.
       operationId: createGrantRequest
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
       security:
         - OperatorToken: []
+        - BearerToken: []
       requestBody:
         required: true
         content:
@@ -390,7 +431,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -409,6 +450,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema, or an invalid value
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
 
   /v1/grant-requests/{id}:
     get:
@@ -416,12 +465,14 @@ paths:
       description: Returns a single grant request. Operator mode only.
       operationId: getGrantRequest
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
           schema: { type: string }
       security:
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Grant request found
@@ -442,12 +493,14 @@ paths:
       description: Approve a grant request and create the associated grant. Operator mode only.
       operationId: approveGrantRequest
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
           schema: { type: string }
       security:
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Request approved
@@ -461,13 +514,13 @@ paths:
                   request:
                     $ref: "#/components/schemas/GrantRequest"
                   grant:
-                    $ref: "#/components/schemas/Grant"
+                    $ref: "#/components/schemas/IssuedGrant"
         "400":
           description: Invalid state or request
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -493,12 +546,14 @@ paths:
       description: Deny a grant request without creating a grant. Operator mode only.
       operationId: denyGrantRequest
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
           schema: { type: string }
       security:
         - OperatorToken: []
+        - BearerToken: []
       requestBody:
         required: true
         content:
@@ -525,7 +580,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -551,10 +606,9 @@ paths:
       description: Returns all grant executions, optionally filtered. Operator mode only.
       operationId: listGrantExecutions
       parameters:
-        - name: limit
-          in: query
-          required: false
-          schema: { type: integer, default: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: grantId
           in: query
           required: false
@@ -565,21 +619,20 @@ paths:
           schema: { type: string }
       security:
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: List of grant executions
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/GrantExecution"
+                $ref: "#/components/schemas/GrantExecutionListResponse"
         "400":
           description: Invalid query parameter
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -605,12 +658,14 @@ paths:
       description: Returns a single grant execution. Operator mode only.
       operationId: getGrantExecution
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
           schema: { type: string }
       security:
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Grant execution found
@@ -647,27 +702,25 @@ paths:
           in: path
           required: true
           schema: { type: string }
-        - name: limit
-          in: query
-          required: false
-          schema: { type: integer, default: 200 }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/WorkspaceId"
       security:
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: List of grant executions
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/GrantExecution"
+                $ref: "#/components/schemas/GrantExecutionListResponse"
         "400":
           description: Invalid query parameter
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -693,28 +746,31 @@ paths:
       description: Returns audit events ordered by timestamp descending.
       operationId: listAuditEvents
       parameters:
-        - name: limit
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: cursor
           in: query
           required: false
-          schema: { type: integer, default: 200 }
+          description: The `next_cursor` of the previous page. Takes precedence over `offset`.
+          schema: { type: string }
+        - $ref: "#/components/parameters/WorkspaceId"
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: List of audit events
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/AuditEvent"
+                $ref: "#/components/schemas/AuditEventListResponse"
         "400":
           description: Invalid query parameter
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -733,18 +789,21 @@ paths:
       summary: List challenges
       description: Returns all challenges ordered by creation time descending.
       operationId: listChallenges
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/WorkspaceId"
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: List of challenges
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Challenge"
+                $ref: "#/components/schemas/ChallengeListResponse"
         "401":
           description: Authentication required
           content:
@@ -764,6 +823,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       requestBody:
         required: true
         content:
@@ -794,7 +854,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -819,6 +879,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Operator profile
@@ -859,6 +920,7 @@ paths:
         Authorization: owner, grant_admin, auditor (operator mode) or admin token (legacy mode).
       operationId: getEvidenceBundle
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
@@ -866,6 +928,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Evidence bundle
@@ -906,6 +969,7 @@ paths:
         Authorization: owner, grant_admin, auditor (operator mode) or admin token (legacy mode).
       operationId: exportEvidenceBundle
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
@@ -913,6 +977,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Evidence bundle artifact
@@ -963,6 +1028,7 @@ paths:
         Authorization: owner, grant_admin, auditor (operator mode) or admin token (legacy mode).
       operationId: verifyEvidenceBundle
       parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
         - name: id
           in: path
           required: true
@@ -970,6 +1036,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Verification result
@@ -977,6 +1044,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EvidenceVerificationResult"
+        "404":
+          description: Execution not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1020,6 +1093,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Decision provenance summary
@@ -1096,13 +1170,13 @@ paths:
                     type: object
                 inputs:
                   type: object
-        context:
-          type: object
-          nullable: true
-
+                context:
+                  type: object
+                  nullable: true
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Decision provenance v2 record built
@@ -1115,7 +1189,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1169,6 +1243,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Permission evaluation result
@@ -1210,7 +1285,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1294,6 +1369,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Evaluation result
@@ -1361,7 +1437,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1448,6 +1524,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Approval request lifecycle built
@@ -1509,7 +1586,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1576,6 +1653,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Approval request transitioned
@@ -1637,7 +1715,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1663,6 +1741,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: List of agent permission scope profiles
@@ -1703,6 +1782,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Agent permission scope profile found
@@ -1787,6 +1867,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Assignment resolution result
@@ -1799,7 +1880,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1822,11 +1903,17 @@ paths:
         AuditEvent. The endpoint performs no action itself — the agent acts
         on its own side once (and only if) the decision is "allowed".
         The former path /v1/demo-action keeps answering as a 307 alias.
+
+        An allowed exercise counts against `maxUses`. Do not repeat a request
+        whose answer got lost: look the outcome up in /v1/grant-executions.
         Authorization: owner, grant_admin (operator mode) or admin token (legacy mode).
       operationId: exercise
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       requestBody:
         required: true
         content:
@@ -1834,12 +1921,15 @@ paths:
             schema:
               type: object
               required:
-                - subjectId
                 - role
                 - action
                 - resource
               properties:
-                subjectId: { type: string }
+                subjectId:
+                  type: string
+                  description: |
+                    Required unless the caller uses an API key. An API key
+                    always acts as the subject it is bound to.
                 role: { type: string }
                 action: { type: string }
                 resource: { type: string }
@@ -1880,7 +1970,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1888,7 +1978,30 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
-          description: Authorization failed or action denied by policy engine
+          description: |
+            Either the decision was recorded and is not "allowed"
+            (`ExerciseResult`), or the caller may not exercise at all and nothing
+            was recorded (`ErrorResponse`).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ExerciseResult"
+                  - $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema, or an invalid value
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+        "429":
+          description: Too many exercises for this subject; nothing was recorded
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema: { type: integer }
           content:
             application/json:
               schema:
@@ -1910,6 +2023,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Tamper result
@@ -1919,8 +2033,14 @@ paths:
                 type: object
                 properties:
                   ok: { type: boolean }
-                  grant_id: { type: string }
-                  field_changed: { type: string }
+                  grantId: { type: string }
+                  tamperedField: { type: string }
+                  oldValue: { type: string }
+                  newValue: { type: string }
+                  subjectId: { type: string }
+                  action: { type: string }
+                  resource: { type: string }
+                  message: { type: string }
         "403":
           description: Demo endpoints disabled
           content:
@@ -1953,6 +2073,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Evidence completeness report
@@ -1998,6 +2119,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Compliance gap report
@@ -2043,6 +2165,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Auditor report
@@ -2104,6 +2227,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Auditor export result
@@ -2116,7 +2240,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -2167,6 +2291,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Policy requirement evaluation result
@@ -2179,7 +2304,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -2223,6 +2348,7 @@ paths:
       security:
         - LegacyAdminToken: []
         - OperatorToken: []
+        - BearerToken: []
       responses:
         "200":
           description: Compliance readiness summary
@@ -2235,7 +2361,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/WrappedErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -2249,7 +2375,1074 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/auth/token:
+    post:
+      summary: Exchange credentials for a JWT
+      description: |
+        `secret` is the admin token or, in operator mode, an operator token.
+      operationId: issueToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operator_id, secret]
+              properties:
+                operator_id: { type: string }
+                secret: { type: string }
+      responses:
+        "200":
+          description: Signed JWT, valid for one hour
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string }
+                  expires_in: { type: integer, description: Seconds }
+        "401":
+          description: Wrong credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+        "429":
+          description: Too many attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          description: JWT signing is not configured on this instance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/grants/bulk-update:
+    post:
+      summary: Update or revoke up to 100 grants
+      description: |
+        With `revoke: true` the grants are revoked. Without it nothing changes and the
+        answer only says which IDs exist.
+      operationId: bulkUpdateGrants
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grantIds]
+              properties:
+                grantIds: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+                revoke: { type: boolean, nullable: true }
+                reason: { type: string, nullable: true }
+      responses:
+        "200":
+          description: Result per grant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkResult"
+        "400":
+          description: No workspace could be derived for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/grant-requests/bulk-approve:
+    post:
+      summary: Approve up to 100 grant requests
+      description: |
+        All or nothing: one request that cannot be approved fails the whole call with 422.
+      operationId: bulkApproveGrantRequests
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestIds]
+              properties:
+                requestIds: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+                reason: { type: string, nullable: true }
+      responses:
+        "200":
+          description: Result per request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkResult"
+        "400":
+          description: No workspace could be derived for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid request, or one grant request could not be processed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/grant-requests/bulk-reject:
+    post:
+      summary: Reject up to 100 grant requests
+      description: |
+        All or nothing: one request that cannot be denied fails the whole call with 422.
+        An empty `reason` is stored as "bulk reject".
+      operationId: bulkRejectGrantRequests
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestIds]
+              properties:
+                requestIds: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+                reason: { type: string, nullable: true }
+      responses:
+        "200":
+          description: Result per request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkResult"
+        "400":
+          description: No workspace could be derived for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid request, or one grant request could not be processed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/webhooks:
+    get:
+      summary: List webhook subscriptions
+      operationId: listWebhooks
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: "All subscriptions of the tenant, deleted ones with `active: false`"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Webhook" } }
+                  total: { type: integer }
+        "400":
+          description: No workspace could be derived for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Create webhook subscription
+      description: |
+        `secret` signs the deliveries. If it is omitted the server generates one, which
+        is never shown. Private and loopback addresses are refused.
+      operationId: createWebhook
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, events]
+              properties:
+                url: { type: string, maxLength: 2048 }
+                events: { type: array, minItems: 1, items: { $ref: "#/components/schemas/WebhookEvent" } }
+                secret: { type: string, nullable: true, maxLength: 256 }
+      responses:
+        "201":
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "400":
+          description: No workspace could be derived for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown event type or refused URL
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/webhooks/{id}:
+    get:
+      summary: Get webhook subscription
+      operationId: getWebhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/WorkspaceId"
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: Subscription found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Deactivate webhook subscription
+      operationId: deleteWebhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/WorkspaceId"
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      responses:
+        "204":
+          description: Subscription is inactive. Repeating the call is harmless.
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/api-keys:
+    get:
+      summary: List own API keys
+      operationId: listApiKeys
+      security:
+        - BearerToken: []
+      responses:
+        "200":
+          description: The caller's keys, without the key itself
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiKey"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Create API key
+      description: |
+        The key is bound to the caller's workspace; `workspace_id` in the body is refused.
+        `expires_at` is snake_case; an unknown field such as `expiresAt` is ignored and
+        the key never expires. Only a key with a `subjectId` can call /v1/exercise.
+      operationId: createApiKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                scopes:
+                  type: array
+                  default: [read_write]
+                  items: { type: string, enum: [read_only, read_write, admin] }
+                expires_at: { type: string, format: date-time, nullable: true }
+                subjectId: { type: string, nullable: true, minLength: 1, maxLength: 128 }
+      responses:
+        "201":
+          description: Key created. `key` is shown only here.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedApiKey"
+        "400":
+          description: "`workspace_id` in the body, or a foreign `subjectId`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Caller may not create a key with this scope
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown scope or malformed request
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/api-keys/{id}:
+    delete:
+      summary: Revoke API key
+      operationId: revokeApiKey
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      security:
+        - BearerToken: []
+      responses:
+        "200":
+          description: Key revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, revokedAt, status]
+                properties:
+                  id: { type: string }
+                  revokedAt: { type: string }
+                  status: { type: string, enum: [revoked] }
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Key not found or already revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/admin/operators:
+    get:
+      summary: List operators
+      operationId: listOperators
+      security:
+        - LegacyAdminToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: Operators the caller administers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Operator"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Create operator
+      operationId: createOperator
+      security:
+        - LegacyAdminToken: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role, tenantId]
+              properties:
+                name: { type: string }
+                role: { type: string, enum: [owner, grant_admin, auditor] }
+                tenantId: { type: string }
+      responses:
+        "201":
+          description: Operator created. `token` is shown only here.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedOperator"
+        "400":
+          description: Empty field or unknown role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/admin/operators/{id}/revoke:
+    post:
+      summary: Revoke operator
+      operationId: revokeOperator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      security:
+        - LegacyAdminToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: Operator revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, operatorId, revoked]
+                properties:
+                  ok: { type: boolean }
+                  operatorId: { type: string }
+                  revoked: { type: boolean }
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Operator not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces:
+    get:
+      summary: List workspaces
+      operationId: listWorkspaces
+      security:
+        - LegacyAdminToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: Workspaces the caller administers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Workspace"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{id}:
+    get:
+      summary: Get workspace
+      operationId: getWorkspace
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      security:
+        - LegacyAdminToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: Workspace found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{id}/plan:
+    patch:
+      summary: Set plan and rate limit of a workspace
+      description: |
+        Both values are replaced: omitting `rate_limit_override` removes an override.
+      operationId: updateWorkspacePlan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      security:
+        - LegacyAdminToken: []
+        - BearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_tier]
+              properties:
+                plan_tier: { type: string, enum: [free, pro, enterprise] }
+                rate_limit_override: { type: integer, minimum: 0, nullable: true }
+      responses:
+        "200":
+          description: Workspace after the change, without `description`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/audit/export:
+    get:
+      summary: Export the audit log as NDJSON
+      description: |
+        Newest first and at most 10000 events unless `limit` says otherwise. `order=anchor`
+        exports the whole chain in anchored order and refuses a window with 400.
+      operationId: exportAuditLog
+      parameters:
+        - name: start_date
+          in: query
+          required: false
+          schema: { type: string }
+        - name: end_date
+          in: query
+          required: false
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000 }
+        - name: order
+          in: query
+          required: false
+          schema: { type: string, enum: [default, anchor], default: default }
+        - $ref: "#/components/parameters/WorkspaceId"
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: One event per line, then one manifest line
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "400":
+          description: "`order=anchor` combined with a window, or no workspace"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/audit/verify:
+    get:
+      summary: Verify the audit chain
+      description: |
+        Always verifies the whole chain. `start_date`, `end_date` and `limit` are accepted
+        and ignored.
+      operationId: verifyAuditChain
+      parameters:
+        - name: start_date
+          in: query
+          required: false
+          schema: { type: string }
+        - name: end_date
+          in: query
+          required: false
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000 }
+        - $ref: "#/components/parameters/WorkspaceId"
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valid, checked, broken_at]
+                properties:
+                  valid: { type: boolean }
+                  checked: { type: integer }
+                  broken_at: { type: string, nullable: true, description: ID of the first event that does not verify }
+        "400":
+          description: No workspace could be derived for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/exports/grants.csv:
+    get:
+      summary: Export grants as CSV
+      description: |
+        At most 50000 grants. Every export is recorded in the audit log.
+      operationId: exportGrantsCsv
+      parameters:
+        - name: revoked
+          in: query
+          required: false
+          schema: { type: boolean }
+      security:
+        - LegacyAdminToken: []
+        - OperatorToken: []
+        - BearerToken: []
+      responses:
+        "200":
+          description: CSV with a header line
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          description: No workspace could be derived for the caller
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WrappedErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Request does not match the schema
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /v1/users/{id}/export-data:
+    post:
+      summary: Export a user's data
+      description: |
+        The data is already part of the answer although `status` says "queued".
+      operationId: exportUserData
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      security:
+        - BearerToken: []
+      responses:
+        "202":
+          description: Export with the data included
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id, user_id, status, requested_at, data]
+                properties:
+                  job_id: { type: string }
+                  user_id: { type: string }
+                  status: { type: string, enum: [queued] }
+                  requested_at: { type: string }
+                  data: { type: object }
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/users/{id}/erase:
+    post:
+      summary: Anonymise a user and revoke the user's API keys
+      description: |
+        Cannot be undone.
+      operationId: eraseUserData
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      security:
+        - BearerToken: []
+      responses:
+        "202":
+          description: Erasure completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id, user_id, status, erased_at, anonymized_name, anonymized_email, api_keys_revoked]
+                properties:
+                  job_id: { type: string }
+                  user_id: { type: string }
+                  status: { type: string, enum: [completed] }
+                  erased_at: { type: string }
+                  anonymized_name: { type: string }
+                  anonymized_email: { type: string }
+                  api_keys_revoked: { type: boolean }
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/health:
+    get:
+      summary: Health for administrators
+      description: |
+        Accepts only the admin token, also when JWT is configured.
+      operationId: adminHealth
+      security:
+        - LegacyAdminToken: []
+      responses:
+        "200":
+          description: Service state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, database, redis, uptime_seconds]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  service: { type: string }
+                  database: { type: string }
+                  redis: { type: string }
+                  uptime_seconds: { type: integer }
+        "403":
+          description: Not the admin token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
+  parameters:
+    WorkspaceId:
+      name: X-Workspace-Id
+      in: header
+      required: false
+      description: Workspace to act in. Must belong to the caller's tenant.
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, default: 100, minimum: 1, maximum: 1000 }
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema: { type: integer, default: 0, minimum: 0 }
+
   securitySchemes:
     LegacyAdminToken:
       type: apiKey
@@ -2272,6 +3465,10 @@ components:
         is derived server-side from the authenticated operator record. Clients
         cannot supply or override tenant_id. Tokens are issued once at operator
         creation and are not retrievable afterward.
+    BearerToken:
+      type: http
+      scheme: bearer
+      description: A JWT from `POST /v1/auth/token` or an API key (`gl_live_...`).
 
   schemas:
     GrantListResponse:
@@ -2289,10 +3486,10 @@ components:
           type: integer
         offset:
           type: integer
-        next_cursor:
+        nextCursor:
           type: string
           nullable: true
-          description: Opaque cursor for the next page; null when on the last page
+          description: Send as `offset` to get the next page; null on the last page
 
     GrantRequestListResponse:
       type: object
@@ -2309,10 +3506,62 @@ components:
           type: integer
         offset:
           type: integer
+        nextCursor:
+          type: string
+          nullable: true
+          description: Always null. Page with `offset` and `total`.
+
+    GrantExecutionListResponse:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrantExecution"
+        total:
+          type: integer
+          description: Number of matching entries across all pages
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    AuditEventListResponse:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        total:
+          type: integer
+          description: Number of matching entries across all pages
+        limit:
+          type: integer
+        offset:
+          type: integer
         next_cursor:
           type: string
           nullable: true
-          description: Opaque cursor for the next page; null when on the last page
+          description: Send as `cursor` to get older events; null when the page is not full
+
+    ChallengeListResponse:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Challenge"
+        total:
+          type: integer
+          description: Number of matching entries across all pages
+        limit:
+          type: integer
+        offset:
+          type: integer
 
     ErrorResponse:
       type: object
@@ -2332,8 +3581,179 @@ components:
         errorCode: "grant_execution_not_found"
         reason: "The requested grant execution does not exist."
 
+    WrappedErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          $ref: "#/components/schemas/ErrorResponse"
+
+    ValidationErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            required: [type, loc, msg]
+            additionalProperties: true
+            properties:
+              type: { type: string }
+              loc: { type: array, items: {} }
+              msg: { type: string }
+
+    BulkResult:
+      type: object
+      required: [ok, results, errors, count]
+      properties:
+        ok: { type: boolean }
+        results: { type: array, items: { $ref: "#/components/schemas/BulkItem" } }
+        errors: { type: array, items: { $ref: "#/components/schemas/BulkItem" } }
+        count: { type: integer, description: Number of entries in results }
+
+    BulkItem:
+      type: object
+      properties:
+        grantId: { type: string }
+        requestId: { type: string }
+        status: { type: string, enum: [ok, revoked, approved, rejected] }
+        error: { type: string }
+
+    WebhookEvent:
+      type: string
+      enum:
+        - grant.created
+        - grant.updated
+        - grant.approved
+        - grant.rejected
+        - grant.executed
+        - grant.revoked
+        - grant_request.submitted
+        - grant_request.created
+        - grant_request.approved
+        - grant_request.rejected
+        - grant_request.denied
+
+    Webhook:
+      type: object
+      required: [id, tenantId, workspaceId, url, events, active, createdAt, createdBy]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        workspaceId: { type: string, nullable: true }
+        url: { type: string }
+        events: { type: array, items: { $ref: "#/components/schemas/WebhookEvent" } }
+        active: { type: boolean }
+        createdAt: { type: string }
+        createdBy: { type: string }
+
+    ApiKey:
+      type: object
+      required: [id, name, scopes, workspaceId, userId, expiresAt, lastUsedAt, createdAt, revokedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        scopes: { type: array, items: { type: string } }
+        workspaceId: { type: string }
+        userId: { type: string }
+        expiresAt: { type: string, nullable: true }
+        lastUsedAt: { type: string, nullable: true }
+        createdAt: { type: string }
+        revokedAt: { type: string, nullable: true }
+
+    CreatedApiKey:
+      type: object
+      required: [id, key, name, scopes, workspaceId, subjectId, expiresAt, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        scopes: { type: array, items: { type: string } }
+        workspaceId: { type: string }
+        key: { type: string, description: The secret key. Store it now. }
+        subjectId: { type: string, nullable: true }
+        expiresAt: { type: string, nullable: true }
+        createdAt: { type: string }
+
+    Operator:
+      type: object
+      required: [operatorId, name, role, active, tenantId, createdAt, expiresAt]
+      properties:
+        operatorId: { type: string }
+        name: { type: string }
+        role: { type: string }
+        active: { type: boolean }
+        tenantId: { type: string, nullable: true }
+        createdAt: { type: string }
+        expiresAt: { type: string, nullable: true }
+
+    CreatedOperator:
+      type: object
+      required: [operatorId, name, role, active, tenantId, createdAt, expiresAt, token]
+      properties:
+        operatorId: { type: string }
+        name: { type: string }
+        role: { type: string }
+        active: { type: boolean }
+        tenantId: { type: string, nullable: true }
+        createdAt: { type: string }
+        expiresAt: { type: string, nullable: true }
+        token: { type: string, description: The operator token. Store it now. }
+
+    Workspace:
+      type: object
+      required: [id, tenant_id, name, slug, owner_id, status, plan_tier, rate_limit_override, created_at, updated_at]
+      properties:
+        id: { type: string }
+        tenant_id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        owner_id: { type: string }
+        status: { type: string }
+        description: { type: string, nullable: true }
+        plan_tier: { type: string, enum: [free, pro, enterprise] }
+        rate_limit_override: { type: integer, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string, nullable: true }
+
     Grant:
       type: object
+      required: [id, subjectId, role, action, resource, validFrom, validUntil, createdBy, reason, revoked, createdAt, signaturePresent, signatureValid, useCount]
+      properties:
+        id: { type: string }
+        subjectId: { type: string }
+        role: { type: string }
+        action: { type: string }
+        resource: { type: string }
+        validFrom: { type: string }
+        validUntil: { type: string }
+        createdBy: { type: string }
+        reason: { type: string }
+        createdAt: { type: string }
+        revoked: { type: boolean }
+        revokedBy: { type: string, nullable: true }
+        revokedReason: { type: string, nullable: true }
+        revokedAt: { type: string, nullable: true }
+        signature: { type: string, nullable: true }
+        signingKeyId: { type: string, nullable: true }
+        payloadHash: { type: string, nullable: true }
+        maxUses: { type: integer, nullable: true }
+        useCount: { type: integer }
+        signaturePresent: { type: boolean }
+        signatureValid: { type: boolean }
+        constraints:
+          type: object
+          nullable: true
+          description: |
+            Signed typed constraint object (e.g. {"max_fee_lovelace": 200000});
+            null for unconstrained grants.
+
+    IssuedGrant:
+      type: object
+      description: |
+        The grant inside an approval answer. Unlike `Grant` it is in snake_case
+        and without the two signature checks.
+      required: [id, subject_id, role, action, resource, valid_from, valid_until, created_by, reason, revoked, created_at, use_count]
       properties:
         id: { type: string }
         subject_id: { type: string }
@@ -2352,47 +3772,42 @@ components:
         signature: { type: string, nullable: true }
         signing_key_id: { type: string, nullable: true }
         payload_hash: { type: string, nullable: true }
-        # camelCase duplicates injected by server for backward compatibility
-        signingKeyId: { type: string, nullable: true }
-        payloadHash: { type: string, nullable: true }
         max_uses: { type: integer, nullable: true }
         use_count: { type: integer }
-        signaturePresent: { type: boolean }
-        signatureValid: { type: boolean }
         constraints:
-          type: object
+          type: string
           nullable: true
-          description: |
-            Signed typed constraint object (e.g. {"max_fee_lovelace": 200000});
-            null for unconstrained grants.
+          description: Canonical JSON of the constraint object, as it was signed.
 
     GrantRequest:
       type: object
+      required: [id, subjectId, role, action, resource, validFrom, validUntil, requestedBy, reason, status, createdAt, updatedAt]
       properties:
         id: { type: string }
-        subject_id: { type: string }
+        subjectId: { type: string }
         role: { type: string }
         action: { type: string }
         resource: { type: string }
-        valid_from: { type: string }
-        valid_until: { type: string }
-        requested_by: { type: string }
+        validFrom: { type: string }
+        validUntil: { type: string }
+        requestedBy: { type: string }
         reason: { type: string }
         status: { type: string, enum: [requested, approved, denied, revoked, expired] }
-        approved_by: { type: string, nullable: true }
-        approved_at: { type: string, nullable: true }
-        denied_by: { type: string, nullable: true }
-        denied_at: { type: string, nullable: true }
-        denial_reason: { type: string, nullable: true }
-        revoked_by: { type: string, nullable: true }
-        revoked_at: { type: string, nullable: true }
-        revoked_reason: { type: string, nullable: true }
-        grant_id: { type: string, nullable: true }
-        created_at: { type: string }
-        updated_at: { type: string }
+        approvedBy: { type: string, nullable: true }
+        approvedAt: { type: string, nullable: true }
+        deniedBy: { type: string, nullable: true }
+        deniedAt: { type: string, nullable: true }
+        denialReason: { type: string, nullable: true }
+        revokedBy: { type: string, nullable: true }
+        revokedAt: { type: string, nullable: true }
+        revokedReason: { type: string, nullable: true }
+        grantId: { type: string, nullable: true }
+        createdAt: { type: string }
+        updatedAt: { type: string }
 
     GrantExecution:
       type: object
+      required: [id, action, resource, policyResult, result, executedAt]
       properties:
         id: { type: string }
         grantId: { type: string, nullable: true }
@@ -2401,7 +3816,7 @@ components:
         action: { type: string }
         resource: { type: string }
         challengeId: { type: string, nullable: true }
-        challengeResult: { type: string }
+        challengeResult: { type: string, nullable: true }
         policyResult: { type: string }
         result: { type: string, enum: [succeeded, denied, failed] }
         errorCode: { type: string, nullable: true }
@@ -2411,6 +3826,8 @@ components:
 
     AuditEvent:
       type: object
+      description: The only resource of the API whose fields are in snake_case.
+      required: [id, timestamp, subject_id, role, action, resource, approved, reason, challenge_present, challenge_result, grant_signature_result]
       properties:
         id: { type: string }
         timestamp: { type: string }
@@ -2428,19 +3845,19 @@ components:
         row_hash: { type: string, nullable: true, description: "SHA-256 hash of this audit event row for tamper-evidence chain (GL-103)." }
         prev_hash: { type: string, nullable: true, description: "Hash of the previous audit event, forming the tamper-evidence chain." }
         tenant_id: { type: string, nullable: true, description: "Server-derived tenant context. Null for pre-migration or system-scope events (GL-200B)." }
-        workspace_id: { type: string, nullable: true, description: "Reserved, nullable. workspace_id enforcement is deferred." }
+        workspace_id: { type: string, nullable: true, description: "Workspace the event belongs to; null for events written before workspaces existed." }
         scope: { type: string, nullable: true, description: "Audit event scope: tenant, tenant_admin, system, or public." }
 
     Challenge:
       type: object
       properties:
         id: { type: string }
-        subject_id: { type: string }
+        subjectId: { type: string }
         action: { type: string }
         resource: { type: string }
-        created_at: { type: string }
-        expires_at: { type: string }
-        used_at: { type: string, nullable: true }
+        createdAt: { type: string }
+        expiresAt: { type: string }
+        usedAt: { type: string, nullable: true }
         status: { type: string, enum: [active, used, expired] }
 
     EvidenceBundle:
@@ -2553,6 +3970,7 @@ components:
 
     ExerciseResult:
       type: object
+      required: [approved, result, executionId]
       properties:
         approved: { type: boolean }
         result: { type: string, enum: [allowed, denied, failed] }
@@ -2562,8 +3980,8 @@ components:
         matchedGrantId: { type: string, nullable: true }
         challengeId: { type: string, nullable: true }
         challengeResult: { type: string, nullable: true }
-        auditEventId: { type: string }
-        grantSignatureResult: { type: string }
+        auditEventId: { type: string, nullable: true }
+        grantSignatureResult: { type: string, nullable: true }
         executionId: { type: string }
 
     EvidenceVerificationResult:
