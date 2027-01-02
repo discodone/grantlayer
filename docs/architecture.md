@@ -187,7 +187,8 @@ Each workspace's audit events are folded into one head hash that is anchored to
 Cardano (metadata label `923350`). Two independent implementations compute that
 fold and MUST agree byte-for-byte: the backend export
 (`api/routers/audit_compliance.py`) and the standalone offline verifier
-(`scripts/verify-anchor.py`).
+(`scripts/verify-anchor.py`, which starts
+`scripts/anchor_verifier/verify_anchor.py`).
 
 **Canonical fold rule.** Per event: drop chain-metadata keys (prefixed `_`), then
 emit the remaining keys as sorted, compact, ASCII-escaped JSON. `reason_code` is
