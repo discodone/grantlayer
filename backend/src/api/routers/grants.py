@@ -20,7 +20,12 @@ from ...core.validation import (
 from ...grants.grant_requests import ALLOWED_GRANT_ROLES
 from ...grants.grant_service import AsyncGrantService
 from ...policy.constraints import KNOWN_CONSTRAINTS, canonical_constraints
-from ..deps import get_async_grant_service, require_mutation_authz, resolve_auth_and_workspace
+from ..deps import (
+    get_async_grant_service,
+    require_mutation_authz,
+    resolve_admin_actor,
+    resolve_auth_and_workspace,
+)
 from ..schemas import GrantCreateRequest, GrantListResponse, GrantResponse
 
 router = APIRouter(prefix="/grants", tags=["grants"])
@@ -251,6 +256,8 @@ async def create_grant_endpoint(
 
     _validate_grant_dates(body.valid_from, body.valid_until)
 
+    # The verified caller; createdBy in the body is only what the client claims.
+    issued_by = resolve_admin_actor(auth_ctx)
     operator_id = auth_ctx.get("operator", {}).get("operatorId") if config.ENABLE_OPERATOR_MODEL else None
 
     grant = Grant(
@@ -270,6 +277,7 @@ async def create_grant_endpoint(
         tenant_id=ws_ctx["tenant_id"],
         workspace_id=ws_ctx["workspace_id"],
         operator_id=operator_id,
+        issued_by=issued_by,
     )
     return _grant_to_response(grant)
 

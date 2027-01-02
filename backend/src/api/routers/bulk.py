@@ -17,6 +17,7 @@ from ..deps import (
     get_async_grant_request_service,
     get_async_grant_service,
     require_mutation_authz,
+    resolve_admin_actor,
     resolve_auth_and_workspace,
 )
 from ..schemas import DynamicResponse
@@ -71,7 +72,7 @@ async def bulk_update_grants(
 
     tenant_id: str = ws_ctx.get("tenant_id") or "demo"
     workspace_id: str = ws_ctx.get("workspace_id") or ""
-    operator_id: str = auth_ctx.get("sub", "bulk")
+    operator_id = resolve_admin_actor(auth_ctx)
     results: list[dict] = []
     errors: list[dict] = []
 
@@ -142,7 +143,7 @@ async def bulk_approve_grant_requests(
 
     tenant_id: str = ws_ctx.get("tenant_id") or "demo"
     workspace_id: str = ws_ctx.get("workspace_id") or ""
-    operator_id: str = auth_ctx.get("sub", "bulk")
+    operator_id = resolve_admin_actor(auth_ctx)
     results: list[dict] = []
 
     async with db.begin_nested():
@@ -203,7 +204,7 @@ async def bulk_reject_grant_requests(
 
     tenant_id: str = ws_ctx.get("tenant_id") or "demo"
     workspace_id: str = ws_ctx.get("workspace_id") or ""
-    operator_id: str = auth_ctx.get("sub", "bulk")
+    operator_id = resolve_admin_actor(auth_ctx)
     results: list[dict] = []
 
     async with db.begin_nested():

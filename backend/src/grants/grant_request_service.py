@@ -14,6 +14,7 @@ from ..core.models import AuditEvent, Grant, GrantRequest
 from ..core.repositories import IGrantRepository, IGrantRequestRepository
 from ..core.webhook_dispatcher import dispatch as _webhook_dispatch
 from ..grants import grants as _grants_module
+from .grant_service import grant_issued_event, grant_revoked_event
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -133,6 +134,10 @@ class GrantRequestService:
             ),
             conn=self._session.connection(),
         )
+        _audit_log.append_event(
+            grant_issued_event(grant, operator_id, tenant_id, workspace_id),
+            conn=self._session.connection(),
+        )
 
         updated = self._repo.get(request_id)
         if updated is None:
@@ -194,11 +199,13 @@ class GrantRequestService:
                 f"Cannot revoke grant request {request_id} with status {req.status}"
             )
 
+        grant_reason = f"Revoked from request: {reason}"
+        grant_revoked = False
         if req.grant_id:
-            _grants_module.revoke_grant(
+            grant_revoked = _grants_module.revoke_grant(
                 req.grant_id,
                 operator_id,
-                f"Revoked from request: {reason}",
+                grant_reason,
                 session=self._session,
                 tenant_id=tenant_id,
                 workspace_id=workspace_id,
@@ -221,6 +228,13 @@ class GrantRequestService:
             ),
             conn=self._session.connection(),
         )
+        if req.grant_id and grant_revoked:
+            _audit_log.append_event(
+                grant_revoked_event(
+                    req.grant_id, operator_id, grant_reason, tenant_id, workspace_id
+                ),
+                conn=self._session.connection(),
+            )
 
         updated = self._repo.get(request_id)
         if updated is None:
@@ -345,6 +359,10 @@ class AsyncGrantRequestService:
         await self._session.run_sync(
             lambda sync_sess: _audit_log.append_event(approve_event, conn=sync_sess.connection())
         )
+        issued = grant_issued_event(grant, operator_id, tenant_id, workspace_id)
+        await self._session.run_sync(
+            lambda sync_sess: _audit_log.append_event(issued, conn=sync_sess.connection())
+        )
 
         updated = await self._repo.get(request_id)
         if updated is None:
@@ -418,11 +436,13 @@ class AsyncGrantRequestService:
                 f"Cannot revoke grant request {request_id} with status {req.status}"
             )
 
+        grant_reason = f"Revoked from request: {reason}"
+        grant_revoked = False
         if req.grant_id:
-            await self._grant_repo.revoke(
+            grant_revoked = await self._grant_repo.revoke(
                 req.grant_id,
                 operator_id,
-                f"Revoked from request: {reason}",
+                grant_reason,
                 tenant_id=tenant_id,
                 workspace_id=workspace_id,
             )
@@ -444,6 +464,13 @@ class AsyncGrantRequestService:
         await self._session.run_sync(
             lambda sync_sess: _audit_log.append_event(revoke_event, conn=sync_sess.connection())
         )
+        if req.grant_id and grant_revoked:
+            grant_event = grant_revoked_event(
+                req.grant_id, operator_id, grant_reason, tenant_id, workspace_id
+            )
+            await self._session.run_sync(
+                lambda sync_sess: _audit_log.append_event(grant_event, conn=sync_sess.connection())
+            )
 
         updated = await self._repo.get(request_id)
         if updated is None:

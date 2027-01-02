@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Generator, Optional
 
 from ..core import config
+from ..core.models import SYSTEM_WORKSPACE, AuditEvent
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -142,6 +143,40 @@ class Operator:
 
 
 # ──────────────────────────────────────────────────────────────
+# Audit events (never any token or hash)
+# ──────────────────────────────────────────────────────────────
+
+def operator_token_rotated_event(op: Operator, rotated_by: str, ttl_days: int) -> AuditEvent:
+    """The chain record of a rotation: who replaced whose credential."""
+    return AuditEvent(
+        subject_id=rotated_by,
+        role="admin",
+        action="operator_token_rotated",
+        resource=f"operator/{op.operator_id}",
+        approved=True,
+        reason=f"operator_token_rotated: new token valid for {ttl_days} days",
+        tenant_id=op.tenant_id,
+        workspace_id=SYSTEM_WORKSPACE,
+        scope="tenant_admin",
+    )
+
+
+def operator_bootstrapped_event(op: Operator) -> AuditEvent:
+    """The chain record of the operator created from the environment at startup."""
+    return AuditEvent(
+        subject_id="bootstrap",
+        role="system",
+        action="operator_created",
+        resource=f"operator/{op.operator_id}",
+        approved=True,
+        reason="Bootstrap operator created from the environment.",
+        tenant_id=op.tenant_id,
+        workspace_id=SYSTEM_WORKSPACE,
+        scope="tenant_admin",
+    )
+
+
+# ──────────────────────────────────────────────────────────────
 # Session helpers
 # ──────────────────────────────────────────────────────────────
 
@@ -159,6 +194,13 @@ def _auto_session() -> Generator["Session", None, None]:
         raise
     finally:
         session.close()
+
+
+def _service(session: "Session"):
+    """The service that writes each mutation together with its audit event."""
+    from ..core.repositories_sqlalchemy import SqlAlchemyOperatorRepository
+    from .operator_service import OperatorService
+    return OperatorService(SqlAlchemyOperatorRepository(session), session)
 
 
 def _get_repo(session: "Optional[Session]" = None):
@@ -353,13 +395,14 @@ def rotate_operator_token(
     operator_id: str,
     ttl_days: int = DEFAULT_TOKEN_TTL_DAYS,
     session: "Optional[Session]" = None,
+    *,
+    rotated_by: str,
 ) -> str | None:
-    """Rotate an operator's token material."""
-    from ..core.repositories_sqlalchemy import SqlAlchemyOperatorRepository
-    if session is not None:
-        return SqlAlchemyOperatorRepository(session).rotate_token(operator_id, ttl_days)
-    with _auto_session() as sess:
-        return SqlAlchemyOperatorRepository(sess).rotate_token(operator_id, ttl_days)
+    """Rotate an operator's token material. ``rotated_by`` is named in the audit event."""
+    if session is None:
+        with _auto_session() as sess:
+            return rotate_operator_token(operator_id, ttl_days, sess, rotated_by=rotated_by)
+    return _service(session).rotate_token(operator_id, ttl_days, rotated_by=rotated_by)
 
 
 # ──────────────────────────────────────────────────────────────
@@ -368,12 +411,11 @@ def rotate_operator_token(
 
 def bootstrap_operator_if_needed(session: "Optional[Session]" = None) -> None:
     """Create bootstrap operator if operators table is empty and config is set."""
-    from ..core.repositories_sqlalchemy import SqlAlchemyOperatorRepository
     if session is not None:
-        SqlAlchemyOperatorRepository(session).bootstrap_if_needed()
+        _service(session).bootstrap()
         return
     with _auto_session() as sess:
-        SqlAlchemyOperatorRepository(sess).bootstrap_if_needed()
+        _service(sess).bootstrap()
 
 
 # ──────────────────────────────────────────────────────────────

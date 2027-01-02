@@ -732,7 +732,8 @@ from backend.src.core.repositories import IOperatorRepository
 class TestOperatorServiceBootstrap:
     def test_bootstrap_delegates_to_repo(self):
         repo = MagicMock(spec=IOperatorRepository)
-        svc = OperatorService(repo=repo)
+        repo.bootstrap_if_needed.return_value = None
+        svc = OperatorService(repo=repo, session=MagicMock())
         svc.bootstrap()
         repo.bootstrap_if_needed.assert_called_once()
 
@@ -1742,7 +1743,7 @@ class TestOperatorsSessionPaths(_DbBase):
         try:
             op, _ = create_operator("Rot Op", "admin", "raw-tok-rotate", "tenant1", session=sess)
             sess.commit()
-            new_tok = rotate_operator_token(op.operator_id, session=sess)
+            new_tok = rotate_operator_token(op.operator_id, session=sess, rotated_by="tester")
             sess.commit()
             self.assertIsNotNone(new_tok)
         finally:

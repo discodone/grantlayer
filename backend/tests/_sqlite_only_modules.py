@@ -29,6 +29,10 @@ DSN-clean.
 
 SQLITE_ONLY_MODULES: frozenset[str] = frozenset(
     [
+        "test_admin_actor_attribution",
+        "test_workspace_plan_audit_event",
+        "test_operator_token_audit_event",
+        "test_grant_issued_audit_event",
         "test_agent_evidence_bundle",
         "test_suite_state_isolation",
         "test_agent_grant_role",

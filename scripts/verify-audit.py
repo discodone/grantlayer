@@ -55,6 +55,10 @@ def _verify_inline(content: str) -> dict:
     """Fallback inline verifier (no package imports required)."""
     import hashlib
 
+    # Fields added after the first anchors. They are left out while null, so
+    # older entries keep their hash. Same rule as _entry_canonical in the backend.
+    omitted_when_null = ("constraint_violation", "reason_code")
+
     lines = [l.strip() for l in content.strip().splitlines() if l.strip()]
     if not lines:
         return {"valid": False, "checked": 0, "broken_at": None, "error": "empty"}
@@ -74,11 +78,11 @@ def _verify_inline(content: str) -> dict:
             broken_at = record.get("id", "unknown")
             break
 
-        clean = {k: v for k, v in record.items() if not k.startswith("_")}
-        canonical = json.dumps(
-            {k: clean.get(k) for k in sorted(clean.keys())},
-            sort_keys=True, ensure_ascii=True,
-        )
+        clean = {
+            k: v for k, v in record.items()
+            if not k.startswith("_") and not (v is None and k in omitted_when_null)
+        }
+        canonical = json.dumps(clean, sort_keys=True, ensure_ascii=True)
         expected = hashlib.sha256((prev_hash + canonical).encode()).hexdigest()
 
         if stored_chain and stored_chain != expected:
