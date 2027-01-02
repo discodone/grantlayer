@@ -66,3 +66,4 @@ footer a{display:inline-block;padding:8px 0}
 @media(max-width:640px){body{font-size:16px}.wrap{padding:0 18px}.page{padding-top:48px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 @media(max-width:400px){.top nav .gh{display:none}}
+.legal{padding-bottom:56px}.legal .part{padding:24px 0}.legal h2{font-size:28px;margin-bottom:12px;letter-spacing:-.015em;line-height:1.15}.legal p{font-size:18px}.legal p+p{margin-top:14px}

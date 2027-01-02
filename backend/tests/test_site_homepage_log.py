@@ -44,9 +44,27 @@ class TestHomepageLog(unittest.TestCase):
             links = re.findall(r'href="(https://(?!grantlayer\.de)[^"]+)"', html)
             return re.findall(r'\bid="([^"]+)"', html), links, re.findall(r"<(h[1-3]|li|dt|section)\b", html)
 
-        for page in ("index.html", "verify/index.html", "docs/index.html"):
-            self.assertEqual(shape(_SITE / page), shape(_SITE / "de" / page), page)
-            self.assertIn('<html lang="de">', (_SITE / "de" / page).read_text())
+        german = {"imprint": "impressum", "privacy": "datenschutz"}
+        for folder in ("", "verify", "docs", "imprint", "privacy"):
+            english_page = _SITE / folder / "index.html"
+            german_page = _SITE / "de" / german.get(folder, folder) / "index.html"
+            self.assertEqual(shape(english_page), shape(german_page), folder)
+            self.assertIn('<html lang="de">', german_page.read_text())
+
+    def test_every_page_links_to_imprint_and_privacy(self):
+        for page in _SITE.rglob("*.html"):
+            german = page.relative_to(_SITE).parts[0] == "de"
+            for name in ("impressum/", "datenschutz/") if german else ("imprint/", "privacy/"):
+                self.assertIn(name + '">', page.read_text(), str(page))
+
+    def test_legal_pages_are_filled_in(self):
+        """Blocks a merge while the address is still a placeholder."""
+        open_fields = {
+            f"{page.relative_to(_SITE)}: {field}"
+            for page in _SITE.rglob("*.html")
+            for field in re.findall(r"\[\[[A-Z]+\]\]", page.read_text())
+        }
+        self.assertEqual(open_fields, set())
 
     def test_pages_load_nothing_from_other_sites(self):
         for page in _SITE.rglob("*.html"):
