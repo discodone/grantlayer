@@ -22,6 +22,10 @@ from ..core import config
 from ..core.db import query_all, query_one
 from . import operators as ops
 
+# auth_method of a caller authenticated by the static admin token. That token
+# carries no identity, so it is the only caller audited as plain "admin".
+ADMIN_TOKEN_AUTH = "admin_token"
+
 
 def admin_token_is_configured() -> bool:
     return bool(os.environ.get("GRANTLAYER_ADMIN_TOKEN", "").strip())
@@ -64,8 +68,7 @@ def check_auth(
     # Legacy admin-token mode: bind to 'demo' tenant (backward compat with legacy resources)
     ok, status, payload = check_admin_token(auth_header)
     if ok:
-        payload = dict(payload)
-        payload["tenant_id"] = "demo"
+        payload = {**payload, "tenant_id": "demo", "auth_method": ADMIN_TOKEN_AUTH}
     return ok, status, payload
 
 

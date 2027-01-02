@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from ..auth.auth import (
+    ADMIN_TOKEN_AUTH,
     check_admin_token,
     check_auth,
     check_workspace_resource_access,
@@ -214,6 +215,18 @@ def resolve_witness_identity(payload: dict) -> str:
     return subject
 
 
+def resolve_admin_actor(payload: dict) -> str:
+    """Who to name in the audit event of an admin mutation.
+
+    Same fail-closed identity as resolve_witness_identity. The one exception is
+    the static admin token, which has no identity to name. A ``sub`` wins over
+    it, so an identified caller cannot be recorded as "admin".
+    """
+    if payload.get("auth_method") == ADMIN_TOKEN_AUTH and not payload.get("sub"):
+        return "admin"
+    return resolve_witness_identity(payload)
+
+
 def require_admin(authorization: Optional[str]) -> dict:
     """Check admin token or JWT admin role. Returns payload dict or raises HTTPException."""
     # Prefer JWT when configured — extracts real caller identity and tenant.
@@ -229,11 +242,11 @@ def require_admin(authorization: Optional[str]) -> dict:
             )
         return jwt_payload
 
-    # Fall back to admin token (returns {} on success — no tenant context).
+    # Fall back to admin token (no identity and no tenant context).
     ok, status, payload = check_admin_token(authorization)
     if not ok:
         raise HTTPException(status_code=status, detail=payload)
-    return payload
+    return {**payload, "auth_method": ADMIN_TOKEN_AUTH}
 
 
 def assert_admin_tenant_scope(
@@ -284,6 +297,7 @@ class AdminScope:
         admin; pass to list/query methods so reads are scoped at the data layer.
       - ``scope.assert_target(t)``     → 403 cross_tenant_forbidden if a tenant-scoped
         admin targets another tenant (no-op for a deployment admin).
+      - ``scope.actor``                → caller to name in the audit event.
       - ``scope.require_deployment_admin()`` → 403 for a tenant-scoped admin on a route
         whose resource has no tenant dimension (e.g. the infra job queue), where
         ownership cannot be proven.
@@ -303,6 +317,10 @@ class AdminScope:
     def tenant_filter(self) -> Optional[str]:
         """Tenant to scope reads to, or None (deployment admin → unrestricted)."""
         return self.tenant_id
+
+    @property
+    def actor(self) -> str:
+        return resolve_admin_actor(self.payload)
 
     def assert_target(self, target_tenant_id: Optional[str]) -> None:
         assert_admin_tenant_scope(self.payload, target_tenant_id)

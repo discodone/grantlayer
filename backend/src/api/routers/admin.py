@@ -86,6 +86,7 @@ async def create_operator_endpoint(
     # A tenant-scoped admin may only create operators within its own tenant;
     # the body-supplied tenant_id must not let it escalate into another tenant.
     scope.assert_target(tenant_id.strip())
+    actor = scope.actor
 
     try:
         op, returned_token = await svc.create_operator(
@@ -101,7 +102,7 @@ async def create_operator_endpoint(
 
     safe_log(_logger, "info", "operator_action", action="operator_created", operator_id=op.operator_id, tenant_id=op.tenant_id)
     event = AuditEvent(
-        subject_id="admin",
+        subject_id=actor,
         role="admin",
         action="operator_created",
         resource=f"operator/{op.operator_id}",
@@ -140,6 +141,7 @@ async def revoke_operator_endpoint(
             detail={"error": "Operator not found", "errorCode": "operator_not_found", "reason": "The requested operator does not exist."},
         )
     scope.assert_target(op_safe.get("tenantId"))
+    actor = scope.actor
 
     revoked = await svc.revoke_operator(operator_id)
     if not revoked:
@@ -149,7 +151,7 @@ async def revoke_operator_endpoint(
         )
     safe_log(_logger, "info", "operator_action", action="operator_revoked", operator_id=operator_id)
     event = AuditEvent(
-        subject_id="admin",
+        subject_id=actor,
         role="admin",
         action="operator_revoked",
         resource=f"operator/{operator_id}",
