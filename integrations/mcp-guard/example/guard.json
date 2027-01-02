@@ -1,0 +1,11 @@
+{
+  "api": "http://127.0.0.1:8765",
+  "keyFile": "~/.config/grantlayer/mcp-guard.key",
+  "subjectId": "notes-agent",
+  "role": "agent",
+  "timeoutSeconds": 3,
+  "tools": {
+    "read_notes": {"action": "read", "resource": "notes"},
+    "delete_notes": {"action": "delete", "resource": "notes"}
+  }
+}
