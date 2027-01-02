@@ -383,3 +383,22 @@ class TestVersionDeclarationConsistency(unittest.TestCase):
             "root pyproject.toml version must match health._VERSION — the "
             "CHANGELOG's 0.x scheme is authoritative repo-wide",
         )
+
+
+class TestDevRequirementsInstallTestTools(unittest.TestCase):
+    """`pip install -r requirements-dev.txt` is the documented way to get pytest."""
+
+    def _requirements(self, path: Path) -> set[str]:
+        names: set[str] = set()
+        for line in path.read_text().splitlines():
+            line = line.split("#")[0].strip()
+            if line.startswith("-r "):
+                names |= self._requirements(path.parent / line[3:].strip())
+            elif line:
+                names.add(re.split(r"[\[=<>!~; ]", line)[0].lower())
+        return names
+
+    def test_root_dev_requirements_include_test_tools(self):
+        names = self._requirements(REPO_ROOT / "requirements-dev.txt")
+        for tool in ("pytest", "pytest-xdist", "ruff", "mypy"):
+            self.assertIn(tool, names)

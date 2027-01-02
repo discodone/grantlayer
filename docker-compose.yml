@@ -162,7 +162,7 @@ services:
 
   # ── PostgreSQL (default backend) ─────────────────────────────
   # Always starts with docker compose up.
-  # To use SQLite instead, set GRANTLAYER_DATABASE_URL="" in your .env.
+  # For SQLite instead, use docker-compose.dev.yml.
   db:
     # Pinned by tag AND digest: the tag documents the exact minor, the digest
     # is what Docker actually pulls. A floating tag once let the live container
